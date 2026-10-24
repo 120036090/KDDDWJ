@@ -147,7 +147,9 @@ namespace KDDDWJ
                 new HintBubble("把图片或程序拖到这个方框里", ArrowSide.Right),
                 new HintBubble("填想显示的中文名，留空就只改图标", ArrowSide.Right),
                 new HintBubble("点这里生效", ArrowSide.Right),
-                new HintBubble("图标没变就点它", ArrowSide.Left)
+                new HintBubble("图标没变就点它", ArrowSide.Left),
+                new HintBubble("还原：把它变回原来的样子", ArrowSide.Top),
+                new HintBubble("还原选中：只还原列表里选中的那个", ArrowSide.Right)
             };
 
             foreach (HintBubble hint in _hints)
@@ -165,6 +167,8 @@ namespace KDDDWJ
             PositionHintOnLeft(_hints[2], _txtName);
             PositionHintOnLeft(_hints[3], _btnApply);
             PositionHintOnRight(_hints[4], _btnRefresh);
+            PositionHintBelow(_hints[5], _btnRestore);
+            PositionHintOnLeft(_hints[6], _btnRestoreSelected);
         }
 
         private void PositionHintOnLeft(HintBubble hint, Control target)
@@ -177,6 +181,21 @@ namespace KDDDWJ
 
             if (x < area.Left + 2) x = area.Left + 2;
             if (y < area.Top) y = area.Top;
+            if (y + hint.Height > area.Bottom) y = area.Bottom - hint.Height;
+
+            hint.Location = new Point(x, y);
+        }
+
+        private void PositionHintBelow(HintBubble hint, Control target)
+        {
+            Point point = target.PointToScreen(Point.Empty);
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+
+            int x = point.X + (target.Width - hint.Width) / 2;
+            int y = point.Y + target.Height + 2;
+
+            if (x < area.Left + 2) x = area.Left + 2;
+            if (x + hint.Width > area.Right - 2) x = area.Right - 2 - hint.Width;
             if (y + hint.Height > area.Bottom) y = area.Bottom - hint.Height;
 
             hint.Location = new Point(x, y);

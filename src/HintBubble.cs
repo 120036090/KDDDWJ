@@ -8,7 +8,8 @@ namespace KDDDWJ
     internal enum ArrowSide
     {
         Left,
-        Right
+        Right,
+        Top
     }
 
     /// <summary>
@@ -43,7 +44,15 @@ namespace KDDDWJ
             SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
 
             int textWidth = TextRenderer.MeasureText(text, Font).Width;
-            Size = new Size(textWidth + 22 + ArrowWidth, 30);
+            if (arrowSide == ArrowSide.Top)
+            {
+                // 箭头在顶部时，气泡高度多出箭头那一段
+                Size = new Size(textWidth + 22, 30 + ArrowWidth);
+            }
+            else
+            {
+                Size = new Size(textWidth + 22 + ArrowWidth, 30);
+            }
 
             _timer.Interval = 15;
             _timer.Tick += delegate { Tick(); };
@@ -118,8 +127,9 @@ namespace KDDDWJ
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             int bodyLeft = _arrowSide == ArrowSide.Left ? ArrowWidth : 0;
+            int bodyTop = _arrowSide == ArrowSide.Top ? ArrowWidth : 0;
             int bodyRight = Width - (_arrowSide == ArrowSide.Right ? ArrowWidth : 0);
-            Rectangle body = new Rectangle(bodyLeft, 0, bodyRight - bodyLeft - 1, Height - 1);
+            Rectangle body = new Rectangle(bodyLeft, bodyTop, bodyRight - bodyLeft - 1, Height - bodyTop - 1);
 
             using (SolidBrush brush = new SolidBrush(BackColor))
             {
@@ -131,16 +141,27 @@ namespace KDDDWJ
             }
 
             int mid = Height / 2;
-            Point[] arrow = _arrowSide == ArrowSide.Left
-                ? new[] { new Point(bodyLeft - 1, mid - 6), new Point(bodyLeft - 1, mid + 6), new Point(1, mid) }
-                : new[] { new Point(bodyRight + 1, mid - 6), new Point(bodyRight + 1, mid + 6), new Point(Width - 1, mid) };
+            Point[] arrow;
+            if (_arrowSide == ArrowSide.Top)
+            {
+                int centerX = Width / 2;
+                arrow = new[] { new Point(centerX - 6, bodyTop + 1), new Point(centerX + 6, bodyTop + 1), new Point(centerX, 1) };
+            }
+            else if (_arrowSide == ArrowSide.Left)
+            {
+                arrow = new[] { new Point(bodyLeft - 1, mid - 6), new Point(bodyLeft - 1, mid + 6), new Point(1, mid) };
+            }
+            else
+            {
+                arrow = new[] { new Point(bodyRight + 1, mid - 6), new Point(bodyRight + 1, mid + 6), new Point(Width - 1, mid) };
+            }
 
             using (SolidBrush brush = new SolidBrush(Color.FromArgb(147, 197, 253)))
             {
                 g.FillPolygon(brush, arrow);
             }
 
-            Rectangle textRect = new Rectangle(bodyLeft + 8, 0, body.Width - 10, Height);
+            Rectangle textRect = new Rectangle(bodyLeft + 8, bodyTop, body.Width - 10, body.Height);
             TextRenderer.DrawText(
                 g,
                 _text,
