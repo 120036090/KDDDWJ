@@ -25,8 +25,11 @@
   c) 点“选择图标…”，选一个 .exe / .dll 程序，工具会把里面所有图标列出来让你挑；
   d) 从资源管理器把 .exe / .dll 直接拖到方框上，同样会列出图标。
 
-  支持直接当图标的图片：png、jpg / jpeg、bmp、gif、tif / tiff、ico
+  支持的图片：png、jpg / jpeg / jpe / jfif、bmp / dib、gif、tif / tiff、ico / cur、emf / wmf
+  系统装了对应扩展时还能读：webp、heic / heif、avif（Windows 10/11 一般自带 WebP 扩展）
+  别的格式读不出来时程序会直接告诉你，把图片另存为 PNG 就行
   支持直接提取图标的文件：exe、dll、ocx、cpl、scr、icl
+  另外：没有后缀、或后缀很奇怪的文件，程序会按文件内容识别，照样能用
   （图标提取后会存成独立文件，以后那个程序卸载了也不影响。）
 
   图片会自动做成 16 / 24 / 32 / 48 / 64 / 128 / 256 多种尺寸，

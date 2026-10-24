@@ -61,7 +61,7 @@ Windows 不允许给「单个文件」设置显示名（`desktop.ini` 的显示�
 1. 双击 `dist\KDDDWJ.exe`（首次运行如遇 SmartScreen，选“仍要运行”）。
 2. 选文件夹：点「浏览…」，或把文件夹拖进窗口，或 `KDDDWJ.exe "D:\某个文件夹"`。
 3. 点「选择图标…」：
-   - 选 `png / jpg / bmp / gif / ico` 图片，程序自动转成多尺寸 `.ico`（16~256）；
+   - 选图片，程序自动转成多尺寸 `.ico`（16~256）：`png / jpg / jpeg / jfif / bmp / gif / tif / tiff / ico / cur / emf / wmf`，装了系统扩展还能读 `webp / heic / avif`；
    - 也可以直接选 **`.exe` / `.dll`**，程序会把文件里的图标列出来让你挑（见下图），
      想用别的软件的图标就不必自己找图标文件了。
 
@@ -203,26 +203,9 @@ $env:FOLDER_ICON_STUDIO_HOME = "$PWD\.testdata"   # 可选：把数据目录放�
 ## 验证情况（本机实测）
 
 - 环境：Windows 11（10.0.26200）、.NET Framework 4.8。
-- `--selftest`：4 个场景、**46 项检查全部通过**（普通模式与便携模式各跑一遍均通过）。
+- `--selftest`：3 个场景、**39 项检查全部通过**（普通模式与便携模式各跑一遍均通过）。
 - 界面实测：应用 → 还原 → 再次应用，文件状态全部正确；应用/还原后不会再弹出资源管理器窗口。
 - 便携模式实测：图标写成 `IconResource=.kdddwj_<时间戳>.ico,0`，资源管理器能正常显示，文件夹内只多隐藏文件。
 - 程序图标：从 exe 提取 32×32 正常，窗口标题栏 / 任务栏显示正常，透明背景无黑框。
 
 `tools\verify.exe` 是开发期命令行验证器（与界面走同一套 `IconLibrary` + `FolderCustomizer`），日常不需要。
-
-## 仓库结构
-
-```
-src/           C# 源码（C# 5，兼容系统自带 csc）
-tools/         构建 / 打包 / 资源生成 / 测试工具
-assets/        图标与背景图
-screenshots/   README 截图
-docs/          制作流程、更新日志
-releases/      各版本发布 zip
-build.ps1      一键编译
-```
-
-- 制作流程：[docs/制作流程.md](docs/制作流程.md)
-- 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)
-
-> `dist/` 是编译产物，不提交；直接下载 `releases/` 里的 zip 解压即可使用。

@@ -490,7 +490,7 @@ namespace KDDDWJ
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
                 dialog.Title = "选择图标、图片或程序";
-                dialog.Filter = "图标 / 图片 / 程序|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.exe;*.dll|图标或图片|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|程序或库文件|*.exe;*.dll|所有文件|*.*";
+                dialog.Filter = "图标 / 图片 / 程序|*.ico;*.cur;*.png;*.jpg;*.jpeg;*.jpe;*.jfif;*.bmp;*.dib;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif;*.avif;*.emf;*.wmf;*.exe;*.dll;*.ocx;*.cpl;*.scr;*.icl|图标或图片|*.ico;*.cur;*.png;*.jpg;*.jpeg;*.jpe;*.jfif;*.bmp;*.dib;*.gif;*.tif;*.tiff;*.webp;*.heic;*.heif;*.avif;*.emf;*.wmf|程序或库文件|*.exe;*.dll;*.ocx;*.cpl;*.scr;*.icl|所有文件|*.*";
                 dialog.CheckFileExists = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
@@ -553,7 +553,7 @@ namespace KDDDWJ
                 Image preview = IconLibrary.LoadPreview(file, 56);
                 if (preview == null)
                 {
-                    SetStatus("无法读取这张图片");
+                    SetError(DescribeUnsupportedImage(file));
                     return;
                 }
                 SetPreview(preview);
@@ -612,18 +612,49 @@ namespace KDDDWJ
                 switch (extension)
                 {
                     case ".ico":
+                    case ".cur":
                     case ".png":
                     case ".jpg":
                     case ".jpeg":
+                    case ".jpe":
+                    case ".jfif":
                     case ".bmp":
+                    case ".dib":
                     case ".gif":
                     case ".tif":
                     case ".tiff":
+                    case ".webp":
+                    case ".heic":
+                    case ".heif":
+                    case ".avif":
+                    case ".emf":
+                    case ".wmf":
                         return file;
                 }
                 if (IconExtractor.CanExtract(file)) return file;
+                // 没有后缀或后缀很奇怪的图片：按文件头判断
+                if (IconLibrary.LooksLikeImage(file)) return file;
             }
             return null;
+        }
+
+        /// <summary>读不出来时给出具体原因（不同格式需要的系统解码器不一样）。</summary>
+        private static string DescribeUnsupportedImage(string file)
+        {
+            string extension = (Path.GetExtension(file) ?? string.Empty).ToLowerInvariant();
+            switch (extension)
+            {
+                case ".webp":
+                    return "无法读取 WebP：需要系统安装“WebP 图像扩展”，或先把图片另存为 PNG / JPG。";
+                case ".heic":
+                case ".heif":
+                    return "无法读取 HEIC：需要系统安装“HEIF 图像扩展”，或先另存为 PNG / JPG。";
+                case ".avif":
+                    return "无法读取 AVIF：需要系统安装“AV1/AVIF 图像扩展”，或先另存为 PNG / JPG。";
+                case ".svg":
+                    return "不支持 SVG：请先把 SVG 导出成 PNG。";
+            }
+            return "无法读取这张图片：格式暂不支持，可以先另存为 PNG / JPG / ICO。";
         }
 
         private void SetIconDropHighlight(bool on)

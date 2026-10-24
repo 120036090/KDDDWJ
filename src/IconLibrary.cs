@@ -73,8 +73,9 @@ namespace KDDDWJ
             }
             else
             {
-                string extension = (Path.GetExtension(sourceFile) ?? string.Empty).ToLowerInvariant();
-                if (extension == ".ico")
+                // 按文件内容判断，不依赖后缀：很多图片是从网上下载的，后缀五花八门
+                int iconType = DetectIconFileType(sourceFile);
+                if (iconType == 1)
                 {
                     using (Icon test = new Icon(sourceFile))
                     {
@@ -82,9 +83,34 @@ namespace KDDDWJ
                     }
                     File.Copy(sourceFile, destination, true);
                 }
+                else if (iconType == 2)
+                {
+                    // .cur 光标：转成普通图标再写
+                    using (Icon icon = new Icon(sourceFile))
+                    using (Bitmap bitmap = icon.ToBitmap())
+                    {
+                        IcoWriter.Write(bitmap, destination);
+                    }
+                }
                 else
                 {
-                    using (Image image = Image.FromFile(sourceFile))
+                    // 先用 GDI+，不认的格式（webp / heic / avif 等）再交给 WIC
+                    Image image = null;
+                    try
+                    {
+                        image = Image.FromFile(sourceFile);
+                    }
+                    catch
+                    {
+                        image = WicImage.Load(sourceFile);
+                    }
+
+                    if (image == null)
+                    {
+                        throw new InvalidOperationException("无法读取这个图片文件（格式不受支持）。");
+                    }
+
+                    using (image)
                     {
                         IcoWriter.Write(image, destination);
                     }
@@ -118,36 +144,121 @@ namespace KDDDWJ
                     return IconExtractor.Load(file, iconIndex, size);
                 }
 
-                string extension = (Path.GetExtension(file) ?? string.Empty).ToLowerInvariant();
-                if (extension == ".ico")
+                // 图标 / 光标按内容识别，多尺寸时取最清晰的一帧
+                if (DetectIconFileType(file) != 0)
                 {
-                    using (Icon icon = new Icon(file, new Size(size, size)))
+                    try
                     {
-                        return icon.ToBitmap();
+                        using (Icon icon = new Icon(file, new Size(size, size)))
+                        {
+                            return icon.ToBitmap();
+                        }
+                    }
+                    catch
+                    {
+                        using (Icon icon = new Icon(file))
+                        {
+                            return icon.ToBitmap();
+                        }
                     }
                 }
 
-                using (Image source = Image.FromFile(file))
+                Image source = null;
+                try
                 {
-                    Bitmap bitmap = new Bitmap(size, size);
-                    using (Graphics graphics = Graphics.FromImage(bitmap))
-                    {
-                        graphics.Clear(Color.Transparent);
-                        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        graphics.SmoothingMode = SmoothingMode.HighQuality;
-                        float scale = Math.Min((float)size / source.Width, (float)size / source.Height);
-                        int width = Math.Max(1, (int)Math.Round(source.Width * scale));
-                        int height = Math.Max(1, (int)Math.Round(source.Height * scale));
-                        graphics.DrawImage(source, new Rectangle((size - width) / 2, (size - height) / 2, width, height));
-                    }
-                    return bitmap;
+                    source = Image.FromFile(file);
+                }
+                catch
+                {
+                    source = WicImage.Load(file);
+                }
+
+                if (source == null) return null;
+
+                using (source)
+                {
+                    return RenderThumb(source, size);
                 }
             }
             catch
             {
                 return null;
             }
+        }
+
+        /// <summary>把任意尺寸的图片等比缩放到 size×size 的透明画布上。</summary>
+        private static Bitmap RenderThumb(Image source, int size)
+        {
+            Bitmap bitmap = new Bitmap(size, size);
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.Transparent);
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                float scale = Math.Min((float)size / source.Width, (float)size / source.Height);
+                int width = Math.Max(1, (int)Math.Round(source.Width * scale));
+                int height = Math.Max(1, (int)Math.Round(source.Height * scale));
+                graphics.DrawImage(source, new Rectangle((size - width) / 2, (size - height) / 2, width, height));
+            }
+            return bitmap;
+        }
+
+        /// <summary>按文件头判断：0=不是图标，1=ico，2=cur。</summary>
+        public static int DetectIconFileType(string file)
+        {
+            try
+            {
+                using (FileStream stream = File.OpenRead(file))
+                {
+                    byte[] head = new byte[4];
+                    if (stream.Read(head, 0, 4) < 4) return 0;
+                    if (head[0] == 0 && head[1] == 0 && head[2] == 1 && head[3] == 0) return 1;
+                    if (head[0] == 0 && head[1] == 0 && head[2] == 2 && head[3] == 0) return 2;
+                }
+            }
+            catch
+            {
+            }
+            return 0;
+        }
+
+        /// <summary>按文件头判断是不是能处理的图片（不依赖后缀）。</summary>
+        public static bool LooksLikeImage(string file)
+        {
+            try
+            {
+                using (FileStream stream = File.OpenRead(file))
+                {
+                    byte[] head = new byte[12];
+                    int read = stream.Read(head, 0, head.Length);
+                    if (read < 4) return false;
+
+                    // PNG
+                    if (head[0] == 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47) return true;
+                    // JPEG
+                    if (head[0] == 0xFF && head[1] == 0xD8) return true;
+                    // GIF
+                    if (head[0] == 0x47 && head[1] == 0x49 && head[2] == 0x46) return true;
+                    // BMP
+                    if (head[0] == 0x42 && head[1] == 0x4D) return true;
+                    // TIFF
+                    if (head[0] == 0x49 && head[1] == 0x49 && head[2] == 0x2A) return true;
+                    if (head[0] == 0x4D && head[1] == 0x4D && head[2] == 0x00 && head[3] == 0x2A) return true;
+                    // ICO / CUR
+                    if (head[0] == 0 && head[1] == 0 && (head[2] == 1 || head[2] == 2)) return true;
+                    // WMF（可放置）/ EMF
+                    if (head[0] == 0xD7 && head[1] == 0xCD && head[2] == 0xC6 && head[3] == 0x9A) return true;
+                    // WebP / AVIF / HEIC（ftyp）
+                    if (head[0] == 0x52 && head[1] == 0x49 && head[2] == 0x46 && head[3] == 0x46
+                        && head[8] == 0x57 && head[9] == 0x45 && head[10] == 0x42 && head[11] == 0x50) return true;
+                    if (head[4] == 0x66 && head[5] == 0x74 && head[6] == 0x79 && head[7] == 0x70) return true;
+                }
+            }
+            catch
+            {
+            }
+            return false;
         }
     }
 
