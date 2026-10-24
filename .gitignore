@@ -1,0 +1,16 @@
+# 编译产物（运行 build.ps1 生成）
+dist/
+
+# 自检 / 测试临时目录
+.selftest/
+.testdata/
+
+# 日志
+*.log
+
+# 系统杂项
+Thumbs.db
+.DS_Store
+.vs/
+bin/
+obj/

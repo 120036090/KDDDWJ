@@ -1,0 +1,159 @@
+﻿using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace KDDDWJ
+{
+    internal enum ArrowSide
+    {
+        Left,
+        Right
+    }
+
+    /// <summary>
+    /// 悬浮提示气泡：无边框、置顶、可点穿（不挡鼠标），用 Opacity 做渐显/渐隐。
+    /// </summary>
+    internal sealed class HintBubble : Form
+    {
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+
+        private const int ArrowWidth = 8;
+        private const double MaxOpacity = 0.97;
+
+        private readonly string _text;
+        private readonly ArrowSide _arrowSide;
+        private readonly Timer _timer = new Timer();
+        private bool _fadingIn;
+
+        public HintBubble(string text, ArrowSide arrowSide)
+        {
+            _text = text;
+            _arrowSide = arrowSide;
+
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Color.FromArgb(240, 249, 255);
+            Font = new Font("Microsoft YaHei UI", 9.5F);
+            Opacity = 0;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+
+            int textWidth = TextRenderer.MeasureText(text, Font).Width;
+            Size = new Size(textWidth + 22 + ArrowWidth, 30);
+
+            _timer.Interval = 15;
+            _timer.Tick += delegate { Tick(); };
+        }
+
+        protected override bool ShowWithoutActivation
+        {
+            get { return true; }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
+                return cp;
+            }
+        }
+
+        public void FadeIn()
+        {
+            if (!Visible)
+            {
+                Opacity = 0;
+                Show();
+            }
+            _fadingIn = true;
+            _timer.Start();
+        }
+
+        public void FadeOut()
+        {
+            if (!Visible) return;
+            _fadingIn = false;
+            _timer.Start();
+        }
+
+        private void Tick()
+        {
+            if (_fadingIn)
+            {
+                double next = Opacity + 0.12;
+                if (next >= MaxOpacity)
+                {
+                    Opacity = MaxOpacity;
+                    _timer.Stop();
+                }
+                else
+                {
+                    Opacity = next;
+                }
+                return;
+            }
+
+            double fade = Opacity - 0.15;
+            if (fade <= 0)
+            {
+                Opacity = 0;
+                _timer.Stop();
+                Hide();
+            }
+            else
+            {
+                Opacity = fade;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            int bodyLeft = _arrowSide == ArrowSide.Left ? ArrowWidth : 0;
+            int bodyRight = Width - (_arrowSide == ArrowSide.Right ? ArrowWidth : 0);
+            Rectangle body = new Rectangle(bodyLeft, 0, bodyRight - bodyLeft - 1, Height - 1);
+
+            using (SolidBrush brush = new SolidBrush(BackColor))
+            {
+                g.FillRectangle(brush, body);
+            }
+            using (Pen pen = new Pen(Color.FromArgb(147, 197, 253)))
+            {
+                g.DrawRectangle(pen, body);
+            }
+
+            int mid = Height / 2;
+            Point[] arrow = _arrowSide == ArrowSide.Left
+                ? new[] { new Point(bodyLeft - 1, mid - 6), new Point(bodyLeft - 1, mid + 6), new Point(1, mid) }
+                : new[] { new Point(bodyRight + 1, mid - 6), new Point(bodyRight + 1, mid + 6), new Point(Width - 1, mid) };
+
+            using (SolidBrush brush = new SolidBrush(Color.FromArgb(147, 197, 253)))
+            {
+                g.FillPolygon(brush, arrow);
+            }
+
+            Rectangle textRect = new Rectangle(bodyLeft + 8, 0, body.Width - 10, Height);
+            TextRenderer.DrawText(
+                g,
+                _text,
+                Font,
+                textRect,
+                Color.FromArgb(30, 58, 138),
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _timer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

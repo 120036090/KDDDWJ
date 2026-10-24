@@ -1,0 +1,839 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Windows.Forms;
+
+namespace KDDDWJ
+{
+    internal sealed class MainForm : Form
+    {
+        private const string BackgroundResourceName = "KDDDWJ.Assets.background.jpg";
+        private Image _background;
+        private Image _backgroundScaled;
+
+        private readonly TextBox _txtPath = new TextBox();
+        private readonly Button _btnBrowse = new Button();
+        private readonly Button _btnOpen = new Button();
+        private readonly PictureBox _picIcon = new PictureBox();
+        private readonly Label _lblIcon = new Label();
+        private readonly Button _btnPick = new Button();
+        private readonly Button _btnClear = new Button();
+        private readonly TextBox _txtName = new TextBox();
+        private readonly Button _btnApply = new Button();
+        private readonly Button _btnRestore = new Button();
+        private readonly Button _btnRefresh = new Button();
+        private readonly Label _lblList = new Label();
+        private readonly ListView _list = new ListView();
+        private readonly Button _btnRestoreSelected = new Button();
+        private readonly Label _status = new Label();
+        private readonly Button _btnHelp = new Button();
+        private readonly Label _lblTitle = new Label();
+        private readonly Label _lblSubtitle = new Label();
+        private HintBubble[] _hints;
+        private readonly Timer _hintTimer = new Timer();
+        private bool _helpVisible;
+
+        private string _folder;
+        private string _iconSourceFile;
+        private int _iconSourceIndex = -1;
+        private string _storedIconPath;
+        private string _iconResource;
+        private bool _iconCleared;
+
+        public MainForm(string initialFolder)
+        {
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            Text = "看得懂的文件";
+            Font = new Font("Microsoft YaHei UI", 9F);
+            ClientSize = new Size(760, 492);
+            MinimumSize = new Size(776, 532);
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.White;
+            DoubleBuffered = true;
+            AllowDrop = true;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { }
+
+            BuildUi();
+            WireEvents();
+            LoadBackground();
+
+            SetCue(_txtPath, "选择或拖入文件夹");
+            SetCue(_txtName, "显示名称（留空则只改图标）");
+            SetStatus("拖入文件夹，或点击「浏览…」");
+
+            RefreshList();
+            ActiveControl = _txtName;
+
+            if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder))
+            {
+                SetFolder(initialFolder);
+            }
+        }
+
+        /// <summary>把嵌入 exe 的背景图铺到窗口上（图片随 exe 走，不需要额外文件）。</summary>
+        private void LoadBackground()
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(BackgroundResourceName))
+                {
+                    if (stream == null) return;
+                    _background = Image.FromStream(stream);
+                }
+
+                BackgroundImageLayout = ImageLayout.Stretch;
+
+                // 星空背景偏暗，文字统一用浅色才看得清
+                _lblTitle.ForeColor = Color.White;
+                _lblSubtitle.ForeColor = Color.FromArgb(203, 220, 245);
+                _lblIcon.ForeColor = Color.FromArgb(214, 228, 248);
+                _lblList.ForeColor = Color.FromArgb(240, 246, 255);
+                UpdateBackgroundBitmap();
+                ResizeEnd += delegate { UpdateBackgroundBitmap(); };
+
+                // 让文字浮在背景上，而不是把背景挡住
+                foreach (Control control in Controls)
+                {
+                    if (control is Label) control.BackColor = Color.Transparent;
+                }
+            }
+            catch
+            {
+                // 没有背景图时保持纯白，不影响使用
+            }
+        }
+
+        /// <summary>
+        /// 按窗口尺寸预先缩好一张背景图再交给窗口绘制。
+        /// 直接用 Stretch 每次重绘都要缩放 1600×900 的图片，窗口会发卡、闪烁。
+        /// </summary>
+        private void UpdateBackgroundBitmap()
+        {
+            if (_background == null) return;
+            Size size = ClientSize;
+            if (size.Width < 100 || size.Height < 100) return;
+
+            Image old = _backgroundScaled;
+            Bitmap scaled = new Bitmap(size.Width, size.Height);
+            using (Graphics g = Graphics.FromImage(scaled))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(_background, new Rectangle(0, 0, size.Width, size.Height));
+            }
+
+            _backgroundScaled = scaled;
+            BackgroundImage = scaled;
+            if (old != null)
+            {
+                try { old.Dispose(); }
+                catch { }
+            }
+        }
+
+        /// <summary>创建五条悬浮提示（首次点击时生成）。</summary>
+        private void EnsureHints()
+        {
+            if (_hints != null) return;
+
+            _hints = new[]
+            {
+                new HintBubble("选要改的文件夹（可拖拽）", ArrowSide.Right),
+                new HintBubble("把图片或程序拖到这个方框里", ArrowSide.Right),
+                new HintBubble("填想显示的中文名，留空就只改图标", ArrowSide.Right),
+                new HintBubble("点这里生效", ArrowSide.Right),
+                new HintBubble("图标没变就点它", ArrowSide.Left)
+            };
+
+            foreach (HintBubble hint in _hints)
+            {
+                hint.Owner = this;
+            }
+        }
+
+        private void PositionHints()
+        {
+            if (_hints == null) return;
+
+            PositionHintOnLeft(_hints[0], _txtPath);
+            PositionHintOnLeft(_hints[1], _picIcon);
+            PositionHintOnLeft(_hints[2], _txtName);
+            PositionHintOnLeft(_hints[3], _btnApply);
+            PositionHintOnRight(_hints[4], _btnRefresh);
+        }
+
+        private void PositionHintOnLeft(HintBubble hint, Control target)
+        {
+            Point point = target.PointToScreen(Point.Empty);
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+
+            int x = point.X - hint.Width - 10;
+            int y = point.Y + (target.Height - hint.Height) / 2;
+
+            if (x < area.Left + 2) x = area.Left + 2;
+            if (y < area.Top) y = area.Top;
+            if (y + hint.Height > area.Bottom) y = area.Bottom - hint.Height;
+
+            hint.Location = new Point(x, y);
+        }
+
+        private void PositionHintOnRight(HintBubble hint, Control target)
+        {
+            Point point = target.PointToScreen(Point.Empty);
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+
+            int x = point.X + target.Width + 10;
+            int y = point.Y + (target.Height - hint.Height) / 2;
+
+            if (x + hint.Width > area.Right - 2) x = area.Right - 2 - hint.Width;
+            if (y < area.Top) y = area.Top;
+            if (y + hint.Height > area.Bottom) y = area.Bottom - hint.Height;
+
+            hint.Location = new Point(x, y);
+        }
+
+        /// <summary>点「不会用就点」：悬浮气泡渐显；再点一次渐隐收起。</summary>
+        private void ToggleHelp()
+        {
+            _helpVisible = !_helpVisible;
+            if (_helpVisible)
+            {
+                EnsureHints();
+                PositionHints();
+                foreach (HintBubble hint in _hints) hint.FadeIn();
+
+                _hintTimer.Start();
+
+                _btnHelp.Text = "收起提示";
+            }
+            else
+            {
+                HideHints();
+            }
+        }
+
+        private void HideHints()
+        {
+            if (_hints != null)
+            {
+                foreach (HintBubble hint in _hints) hint.FadeOut();
+
+                _hintTimer.Stop();
+            }
+            _helpVisible = false;
+            _btnHelp.Text = "不会用就点";
+        }
+
+        private void BuildUi()
+        {
+            SuspendLayout();
+
+            _lblTitle.Text = "看得懂的文件";
+            _lblTitle.Font = new Font("Microsoft YaHei UI", 15.5F, FontStyle.Bold);
+            _lblTitle.ForeColor = Color.FromArgb(23, 33, 45);
+            _lblTitle.SetBounds(20, 14, 540, 34);
+            Controls.Add(_lblTitle);
+
+            _lblSubtitle.Text = "只改资源管理器的显示，真实文件夹名和路径不变。";
+            _lblSubtitle.ForeColor = Color.FromArgb(107, 114, 128);
+            _lblSubtitle.SetBounds(20, 48, 720, 20);
+            Controls.Add(_lblSubtitle);
+
+            _btnHelp.SetBounds(580, 12, 168, 30);
+            _btnHelp.Text = "不会用就点";
+            _btnHelp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnHelp);
+
+
+
+            _txtPath.SetBounds(20, 82, 552, 28);
+            _txtPath.ReadOnly = true;
+            _txtPath.BackColor = Color.White;
+            _txtPath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            Controls.Add(_txtPath);
+
+            _btnBrowse.SetBounds(580, 82, 80, 28);
+            _btnBrowse.Text = "浏览…";
+            _btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnBrowse);
+
+            _btnOpen.SetBounds(668, 82, 72, 28);
+            _btnOpen.Text = "打开";
+            _btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnOpen);
+
+            _picIcon.SetBounds(20, 122, 56, 56);
+            _picIcon.BackColor = Color.FromArgb(249, 250, 251);
+            _picIcon.BorderStyle = BorderStyle.FixedSingle;
+            _picIcon.SizeMode = PictureBoxSizeMode.Zoom;
+            Controls.Add(_picIcon);
+
+            _lblIcon.SetBounds(88, 124, 484, 44);
+            _lblIcon.ForeColor = Color.FromArgb(107, 114, 128);
+            _lblIcon.Text = "未设置图标 · 可把图片或程序拖到这里";
+            Controls.Add(_lblIcon);
+
+            _btnPick.SetBounds(580, 122, 80, 28);
+            _btnPick.Text = "选择图标…";
+            _btnPick.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnPick);
+
+            _btnClear.SetBounds(668, 122, 72, 28);
+            _btnClear.Text = "清除";
+            _btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnClear);
+
+            _txtName.SetBounds(20, 196, 720, 28);
+            _txtName.MaxLength = 100;
+            _txtName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            Controls.Add(_txtName);
+
+            _btnApply.SetBounds(20, 240, 120, 34);
+            _btnApply.Text = "应用";
+            _btnApply.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+            Controls.Add(_btnApply);
+
+            _btnRestore.SetBounds(152, 240, 120, 34);
+            _btnRestore.Text = "还原";
+            Controls.Add(_btnRestore);
+
+            _btnRefresh.SetBounds(284, 240, 130, 34);
+            _btnRefresh.Text = "刷新图标";
+            Controls.Add(_btnRefresh);
+
+            _lblList.Text = "已应用的文件夹";
+            _lblList.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
+            _lblList.ForeColor = Color.FromArgb(23, 33, 45);
+            _lblList.SetBounds(20, 288, 480, 22);
+            Controls.Add(_lblList);
+
+            _btnRestoreSelected.SetBounds(620, 286, 120, 26);
+            _btnRestoreSelected.Text = "还原选中";
+            _btnRestoreSelected.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnRestoreSelected);
+
+            _list.SetBounds(20, 314, 720, 120);
+            _list.View = View.Details;
+            _list.FullRowSelect = true;
+            _list.MultiSelect = false;
+            _list.HideSelection = false;
+            _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            _list.Columns.Add("文件夹", 408);
+            _list.Columns.Add("显示名称", 176);
+            _list.Columns.Add("时间", 116);
+            Controls.Add(_list);
+
+            _status.SetBounds(20, 456, 720, 20);
+            _status.ForeColor = Color.FromArgb(55, 65, 81);
+            _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            Controls.Add(_status);
+
+            ResumeLayout(false);
+            PerformLayout();
+            AdjustListColumns();
+        }
+
+        /// <summary>窗口变宽/变高时，让“文件夹”列占满剩余宽度，列表高度跟随窗口。</summary>
+        private void AdjustListColumns()
+        {
+            if (_list.Columns.Count < 3) return;
+
+            const int nameWidth = 176;
+            const int timeWidth = 116;
+            int available = _list.ClientSize.Width - 4;
+            int folderWidth = Math.Max(160, available - nameWidth - timeWidth);
+
+            _list.Columns[0].Width = folderWidth;
+            _list.Columns[1].Width = nameWidth;
+            _list.Columns[2].Width = timeWidth;
+        }
+
+        private void WireEvents()
+        {
+            _btnBrowse.Click += delegate { BrowseFolder(); };
+            _btnOpen.Click += delegate { OpenFolder(_folder); };
+            _btnPick.Click += delegate { PickIcon(); };
+            _btnClear.Click += delegate { ClearIcon(); };
+            _btnApply.Click += delegate { OnApply(); };
+            _btnRestore.Click += delegate { OnRestore(); };
+            _btnRefresh.Click += delegate { OnRefreshIcons(); };
+            _btnRestoreSelected.Click += delegate { OnRestoreSelected(); };
+            _btnHelp.Click += delegate { ToggleHelp(); };
+            _list.DoubleClick += delegate { OnListDoubleClick(); };
+            Resize += delegate { AdjustListColumns(); };
+            HookIconDrop();
+
+            DragEnter += delegate(object sender, DragEventArgs e)
+            {
+                e.Effect = DragDropEffects.None;
+                if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0 && Directory.Exists(files[0]))
+                {
+                    e.Effect = DragDropEffects.Copy;
+                }
+            };
+            DragDrop += delegate(object sender, DragEventArgs e)
+            {
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0) SetFolder(files[0]);
+            };
+
+            FormClosed += delegate
+            {
+                if (_picIcon.Image != null) _picIcon.Image.Dispose();
+                if (_hints != null)
+                {
+                    foreach (HintBubble hint in _hints) hint.Dispose();
+                }
+                if (_backgroundScaled != null) _backgroundScaled.Dispose();
+                if (_background != null) _background.Dispose();
+            };
+
+            Move += delegate { if (_helpVisible) PositionHints(); };
+
+            // 拖动窗口时 Windows 进入模态移动循环，Move 事件不一定及时，
+            // 用定时器持续对齐，气泡才会和窗口同步移动。
+            _hintTimer.Interval = 30;
+            _hintTimer.Tick += delegate { if (_helpVisible) PositionHints(); };
+            Deactivate += delegate { if (_helpVisible) HideHints(); };
+
+            ToolTip tip = new ToolTip();
+            tip.SetToolTip(_btnRefresh, "重启资源管理器，让已应用的图标立即生效（会关闭所有文件夹窗口）");
+            tip.SetToolTip(_btnPick, "可以选图片，也可以直接选 .exe / .dll 从中提取图标");
+            tip.SetToolTip(_btnHelp, "点一下显示使用提示，再点一下收起");
+
+            // 列表滚动时减少闪烁
+            try
+            {
+                PropertyInfo doubleBuffered = typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (doubleBuffered != null) doubleBuffered.SetValue(_list, true, null);
+            }
+            catch
+            {
+            }
+        }
+
+        private static void SetCue(TextBox box, string text)
+        {
+            try { Native.SetCueText(box.Handle, text); }
+            catch { }
+        }
+
+        private void BrowseFolder()
+        {
+            using (FolderBrowserDialog dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "选择文件夹";
+                dialog.ShowNewFolderButton = false;
+                if (!string.IsNullOrEmpty(_folder)) dialog.SelectedPath = _folder;
+                if (dialog.ShowDialog(this) == DialogResult.OK) SetFolder(dialog.SelectedPath);
+            }
+        }
+
+        private void SetFolder(string path)
+        {
+            string folder = FolderCustomizer.NormalizeFolder(path);
+            if (folder == null) { SetStatus("路径无效"); return; }
+            if (!Directory.Exists(folder)) { SetStatus("文件夹不存在"); return; }
+            if (FolderCustomizer.IsRootFolder(folder)) { SetStatus("不能选择磁盘根目录"); return; }
+
+            _folder = folder;
+            _txtPath.Text = folder;
+            _iconSourceFile = null;
+            _iconSourceIndex = -1;
+            _storedIconPath = null;
+            _iconResource = null;
+            _iconCleared = false;
+            SetPreview(null);
+
+            FolderState state = FolderCustomizer.GetState(folder);
+
+            if (!string.IsNullOrEmpty(state.StoredIconPath) && File.Exists(state.StoredIconPath))
+            {
+                _storedIconPath = state.StoredIconPath;
+                SetPreview(IconLibrary.LoadPreview(state.StoredIconPath, 56));
+                _lblIcon.Text = "当前图标：" + Path.GetFileName(state.StoredIconPath);
+            }
+            else if (!string.IsNullOrEmpty(state.IconResource))
+            {
+                _iconResource = state.IconResource;
+                string file = FolderCustomizer.IconResourceToFile(state.IconResource, folder);
+                if (file != null && File.Exists(file))
+                {
+                    SetPreview(IconLibrary.LoadPreview(file, 56));
+                    _lblIcon.Text = "当前图标：" + Path.GetFileName(file);
+                }
+                else
+                {
+                    _lblIcon.Text = "图标文件已丢失，请重新选择";
+                }
+            }
+            else
+            {
+                _lblIcon.Text = "未设置图标 · 可把图片或程序拖到这里";
+            }
+
+            _txtName.Text = state.DisplayName ?? string.Empty;
+            UpdateButtons();
+            SetStatus("已选择：" + folder);
+        }
+
+        private void PickIcon()
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = "选择图标、图片或程序";
+                dialog.Filter = "图标 / 图片 / 程序|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.exe;*.dll|图标或图片|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|程序或库文件|*.exe;*.dll|所有文件|*.*";
+                dialog.CheckFileExists = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                LoadIconFile(dialog.FileName);
+            }
+        }
+
+        /// <summary>从图片或程序文件里取出图标并显示到预览框（选择文件和拖拽共用）。</summary>
+        private void LoadIconFile(string file)
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file))
+            {
+                SetStatus("找不到这个文件");
+                return;
+            }
+
+            Cursor previous = Cursor;
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+
+                if (IconExtractor.CanExtract(file))
+                {
+                    int count = IconExtractor.CountIcons(file);
+                    if (count <= 0)
+                    {
+                        SetStatus("这个文件里没有图标");
+                        return;
+                    }
+
+                    int iconIndex = 0;
+                    if (count > 1)
+                    {
+                        using (IconPickerForm picker = new IconPickerForm(file, Path.GetFileName(file)))
+                        {
+                            if (picker.ShowDialog(this) != DialogResult.OK || picker.SelectedIndex < 0)
+                            {
+                                SetStatus("已取消选择图标");
+                                return;
+                            }
+                            iconIndex = picker.SelectedIndex;
+                        }
+                    }
+
+                    Image extracted = IconLibrary.LoadPreview(file, 56, iconIndex);
+                    if (extracted == null)
+                    {
+                        SetStatus("无法提取这个图标");
+                        return;
+                    }
+                    SetPreview(extracted);
+                    _iconSourceFile = file;
+                    _iconSourceIndex = iconIndex;
+                    _iconCleared = false;
+                    _lblIcon.Text = "新图标：" + Path.GetFileName(file) + "（图标 " + iconIndex + "）";
+                    SetStatus("已选择图标");
+                    return;
+                }
+
+                Image preview = IconLibrary.LoadPreview(file, 56);
+                if (preview == null)
+                {
+                    SetStatus("无法读取这张图片");
+                    return;
+                }
+                SetPreview(preview);
+                _iconSourceFile = file;
+                _iconSourceIndex = -1;
+                _iconCleared = false;
+                _lblIcon.Text = "新图标：" + Path.GetFileName(file);
+                SetStatus("已选择图标");
+            }
+            catch (Exception ex)
+            {
+                SetError("读取图标失败：" + ex.Message);
+            }
+            finally
+            {
+                Cursor = previous;
+            }
+        }
+
+        /// <summary>允许把图片 / 程序直接拖到图标预览框和说明文字上。</summary>
+        private void HookIconDrop()
+        {
+            HookDrop(_picIcon);
+            HookDrop(_lblIcon);
+        }
+
+        private void HookDrop(Control target)
+        {
+            target.AllowDrop = true;
+            target.DragEnter += delegate(object sender, DragEventArgs e)
+            {
+                bool accept = GetIconDropFile(e) != null;
+                e.Effect = accept ? DragDropEffects.Copy : DragDropEffects.None;
+                if (accept) SetIconDropHighlight(true);
+            };
+            target.DragLeave += delegate { SetIconDropHighlight(false); };
+            target.DragDrop += delegate(object sender, DragEventArgs e)
+            {
+                SetIconDropHighlight(false);
+                string file = GetIconDropFile(e);
+                if (file != null) LoadIconFile(file);
+            };
+        }
+        /// <summary>从上拉的数据里找出第一个能当图标的文件（图片 / ico / exe / dll）。</summary>
+        private static string GetIconDropFile(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null) return null;
+
+            foreach (string file in files)
+            {
+                if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+
+                string extension = (Path.GetExtension(file) ?? string.Empty).ToLowerInvariant();
+                switch (extension)
+                {
+                    case ".ico":
+                    case ".png":
+                    case ".jpg":
+                    case ".jpeg":
+                    case ".bmp":
+                    case ".gif":
+                    case ".tif":
+                    case ".tiff":
+                        return file;
+                }
+                if (IconExtractor.CanExtract(file)) return file;
+            }
+            return null;
+        }
+
+        private void SetIconDropHighlight(bool on)
+        {
+            _picIcon.BackColor = on ? Color.FromArgb(219, 234, 254) : Color.FromArgb(249, 250, 251);
+            _lblIcon.ForeColor = on ? Color.FromArgb(255, 226, 140) : Color.FromArgb(214, 228, 248);
+        }
+
+        private void ClearIcon()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+            _iconSourceFile = null;
+            _iconSourceIndex = -1;
+            _storedIconPath = null;
+            _iconResource = null;
+            _iconCleared = true;
+            SetPreview(null);
+            _lblIcon.Text = "应用后恢复系统默认图标";
+            SetStatus("已清除图标");
+        }
+
+        private void OnApply()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            if (_iconSourceFile != null)
+            {
+                try
+                {
+                    string iconResource;
+                    _storedIconPath = IconLibrary.ImportIco(_iconSourceFile, _folder, _iconSourceIndex, out iconResource);
+                    _iconResource = iconResource;
+                    _iconSourceFile = null;
+                    _iconSourceIndex = -1;
+                    _iconCleared = false;
+                }
+                catch (Exception ex)
+                {
+                    SetError("图标处理失败：" + ex.Message);
+                    return;
+                }
+            }
+
+            string resource = _iconCleared ? null : _iconResource;
+
+            OpResult result = FolderCustomizer.Apply(_folder, resource, _txtName.Text);
+            if (!result.Ok)
+            {
+                SetError(result.Message);
+                return;
+            }
+
+            _iconResource = resource;
+            _iconCleared = false;
+
+            RefreshList();
+            SetStatus("已应用");
+        }
+
+        private void OnRestore()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            OpResult result = FolderCustomizer.Restore(_folder);
+            if (!result.Ok)
+            {
+                SetError(result.Message);
+                return;
+            }
+
+            SetFolder(_folder);
+            RefreshList();
+            SetStatus("已还原");
+        }
+
+        /// <summary>重启资源管理器，让 Windows 重新读取文件夹图标（会关闭所有资源管理器窗口）。</summary>
+        private void OnRefreshIcons()
+        {
+            DialogResult confirm = MessageBox.Show(
+                this,
+                "将重启资源管理器来刷新图标，已打开的文件夹窗口都会被关闭。\r\n\r\n继续吗？",
+                "刷新图标",
+                MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+            if (confirm != DialogResult.OK) return;
+
+            SetStatus("正在刷新图标…");
+            try
+            {
+                Native.NotifyFolder(_folder);
+
+                foreach (Process explorer in Process.GetProcessesByName("explorer"))
+                {
+                    try { explorer.Kill(); }
+                    catch { }
+                }
+
+                bool restarted = false;
+                for (int i = 0; i < 24; i++)
+                {
+                    System.Threading.Thread.Sleep(250);
+                    if (Process.GetProcessesByName("explorer").Length > 0)
+                    {
+                        restarted = true;
+                        break;
+                    }
+                }
+                if (!restarted)
+                {
+                    Process.Start("explorer.exe");
+                    System.Threading.Thread.Sleep(800);
+                }
+
+                SetStatus("图标已刷新");
+            }
+            catch (Exception ex)
+            {
+                SetError("刷新失败：" + ex.Message);
+            }
+        }
+
+        private void OnRestoreSelected()
+        {
+            if (_list.SelectedItems.Count == 0) { SetStatus("请先在列表中选择一个文件夹"); return; }
+            string folder = _list.SelectedItems[0].Tag as string;
+            if (string.IsNullOrEmpty(folder)) return;
+
+            OpResult result = FolderCustomizer.Restore(folder);
+            if (!result.Ok)
+            {
+                SetError(result.Message);
+                return;
+            }
+
+            if (string.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase)) SetFolder(folder);
+            RefreshList();
+            SetStatus("已还原");
+        }
+
+        private void OnListDoubleClick()
+        {
+            if (_list.SelectedItems.Count == 0) return;
+            string folder = _list.SelectedItems[0].Tag as string;
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            SetFolder(folder);
+        }
+
+        private void RefreshList()
+        {
+            _list.BeginUpdate();
+            try
+            {
+                _list.Items.Clear();
+                List<FolderRecord> records = FolderRecord.LoadAll();
+                foreach (FolderRecord record in records)
+                {
+                    ListViewItem item = new ListViewItem(record.Folder);
+                    item.SubItems.Add(string.IsNullOrEmpty(record.DisplayName) ? "(仅图标)" : record.DisplayName);
+                    item.SubItems.Add(record.AppliedAt == DateTime.MinValue ? string.Empty : record.AppliedAt.ToString("MM-dd HH:mm"));
+                    item.Tag = record.Folder;
+                    _list.Items.Add(item);
+                }
+                _lblList.Text = "已应用的文件夹（" + records.Count + "）";
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _list.EndUpdate();
+            }
+            UpdateButtons();
+        }
+
+        private void UpdateButtons()
+        {
+            bool hasFolder = _folder != null;
+            _btnApply.Enabled = hasFolder;
+            _btnRestore.Enabled = hasFolder;
+            _btnPick.Enabled = hasFolder;
+            _btnClear.Enabled = hasFolder;
+            _btnOpen.Enabled = hasFolder;
+            _btnRestoreSelected.Enabled = _list.Items.Count > 0;
+        }
+
+        private void SetPreview(Image image)
+        {
+            Image old = _picIcon.Image;
+            _picIcon.Image = image;
+            if (old != null && !ReferenceEquals(old, image)) old.Dispose();
+        }
+
+        private void SetStatus(string text)
+        {
+            _status.ForeColor = Color.FromArgb(55, 65, 81);
+            _status.Text = text;
+        }
+
+        private void SetError(string text)
+        {
+            _status.ForeColor = Color.FromArgb(185, 28, 28);
+            _status.Text = text;
+        }
+
+        private static void OpenFolder(string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            try { Process.Start("explorer.exe", "\"" + folder + "\""); }
+            catch { }
+        }
+    }
+}
