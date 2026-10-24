@@ -180,4 +180,4 @@ build.ps1      一键编译
 ---
 
 项目地址：<https://gitee.com/tomomow/KDDDCWXJCZZ>
-最新版本：v1.1.0（见 [docs/CHANGELOG.md](docs/CHANGELOG.md)）
+最新版本：见 [docs/CHANGELOG.md](docs/CHANGELOG.md)
