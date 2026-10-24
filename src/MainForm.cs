@@ -759,6 +759,37 @@ namespace KDDDWJ
 
             RefreshList();
             SetStatus("已应用");
+
+            // U 盘（exFAT / FAT）的图标缓存很顽固，主动问一句要不要刷新
+            if (IsFatDrive(_folder))
+            {
+                DialogResult answer = MessageBox.Show(
+                    this,
+                    "已应用。\r\n\r\nU 盘（exFAT / FAT）上的图标缓存比较顽固，需要重启一次资源管理器才会显示。\r\n现在刷新吗？（会关闭所有文件夹窗口，几秒后自动恢复）",
+                    "刷新图标",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button1);
+                if (answer == DialogResult.Yes) RestartExplorer();
+            }
+        }
+
+        /// <summary>目标是否在 FAT / exFAT 盘上（这类盘的文件夹时间戳不随内容变化，最容易卡缓存）。</summary>
+        private static bool IsFatDrive(string folder)
+        {
+            try
+            {
+                string rootPath = Path.GetPathRoot(folder);
+                if (string.IsNullOrEmpty(rootPath)) return false;
+                string format = new DriveInfo(rootPath).DriveFormat;
+                return string.Equals(format, "exFAT", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(format, "FAT32", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(format, "FAT", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private void OnRestore()
@@ -789,6 +820,12 @@ namespace KDDDWJ
                 MessageBoxDefaultButton.Button2);
             if (confirm != DialogResult.OK) return;
 
+            RestartExplorer();
+        }
+
+        /// <summary>重启资源管理器，让 Windows 重新读取文件夹图标（会关闭所有文件夹窗口）。</summary>
+        private void RestartExplorer()
+        {
             SetStatus("正在刷新图标…");
             try
             {
