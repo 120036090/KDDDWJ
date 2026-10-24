@@ -697,6 +697,9 @@ namespace KDDDWJ
                     return "无法读取 AVIF：需要系统安装“AV1/AVIF 图像扩展”，或先另存为 PNG / JPG。";
                 case ".svg":
                     return "不支持 SVG：请先把 SVG 导出成 PNG。";
+                case ".ico":
+                case ".cur":
+                    return "这个图标文件读不出来，可能已经损坏；可以换成 PNG 图片，或重新导出一个 .ico。";
             }
             return "无法读取这张图片：格式暂不支持，可以先另存为 PNG / JPG / ICO。";
         }

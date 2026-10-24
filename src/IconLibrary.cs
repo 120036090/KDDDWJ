@@ -77,11 +77,32 @@ namespace KDDDWJ
                 int iconType = DetectIconFileType(sourceFile);
                 if (iconType == 1)
                 {
-                    using (Icon test = new Icon(sourceFile))
+                    bool copied = false;
+                    try
                     {
-                        // 只是为了确认文件是有效的图标
+                        using (Icon test = new Icon(sourceFile))
+                        {
+                            // 只是为了确认文件是有效的图标
+                        }
+                        File.Copy(sourceFile, destination, true);
+                        copied = true;
                     }
-                    File.Copy(sourceFile, destination, true);
+                    catch
+                    {
+                    }
+
+                    if (!copied)
+                    {
+                        // PNG 压缩的 256 图标：System.Drawing 不认，用 WIC 解码后重新写
+                        using (Bitmap viaWic = WicImage.Load(sourceFile))
+                        {
+                            if (viaWic == null)
+                            {
+                                throw new InvalidOperationException("无法读取这个图标文件（可能是 PNG 压缩的 .ico）。");
+                            }
+                            IcoWriter.Write(viaWic, destination);
+                        }
+                    }
                 }
                 else if (iconType == 2)
                 {
@@ -156,11 +177,25 @@ namespace KDDDWJ
                     }
                     catch
                     {
+                    }
+
+                    try
+                    {
                         using (Icon icon = new Icon(file))
                         {
                             return icon.ToBitmap();
                         }
                     }
+                    catch
+                    {
+                    }
+
+                    // System.Drawing 读不了 PNG 压缩的 .ico，交给 WIC
+                    using (Bitmap viaWic = WicImage.Load(file))
+                    {
+                        if (viaWic != null) return RenderThumb(viaWic, size);
+                    }
+                    return null;
                 }
 
                 Image source = null;
