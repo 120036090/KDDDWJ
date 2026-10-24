@@ -9,7 +9,8 @@ namespace KDDDWJ
     {
         Left,
         Right,
-        Top
+        Top,
+        Bottom
     }
 
     /// <summary>
@@ -44,9 +45,9 @@ namespace KDDDWJ
             SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
 
             int textWidth = TextRenderer.MeasureText(text, Font).Width;
-            if (arrowSide == ArrowSide.Top)
+            if (arrowSide == ArrowSide.Top || arrowSide == ArrowSide.Bottom)
             {
-                // 箭头在顶部时，气泡高度多出箭头那一段
+                // 箭头在上下时，气泡高度多出箭头那一段
                 Size = new Size(textWidth + 22, 30 + ArrowWidth);
             }
             else
@@ -129,7 +130,8 @@ namespace KDDDWJ
             int bodyLeft = _arrowSide == ArrowSide.Left ? ArrowWidth : 0;
             int bodyTop = _arrowSide == ArrowSide.Top ? ArrowWidth : 0;
             int bodyRight = Width - (_arrowSide == ArrowSide.Right ? ArrowWidth : 0);
-            Rectangle body = new Rectangle(bodyLeft, bodyTop, bodyRight - bodyLeft - 1, Height - bodyTop - 1);
+            int bodyBottom = Height - (_arrowSide == ArrowSide.Bottom ? ArrowWidth : 0);
+            Rectangle body = new Rectangle(bodyLeft, bodyTop, bodyRight - bodyLeft - 1, bodyBottom - bodyTop - 1);
 
             using (SolidBrush brush = new SolidBrush(BackColor))
             {
@@ -146,6 +148,12 @@ namespace KDDDWJ
             {
                 int centerX = Width / 2;
                 arrow = new[] { new Point(centerX - 6, bodyTop + 1), new Point(centerX + 6, bodyTop + 1), new Point(centerX, 1) };
+            }
+            else if (_arrowSide == ArrowSide.Bottom)
+            {
+                int centerX = Width / 2;
+                int edge = bodyBottom - 1;
+                arrow = new[] { new Point(centerX - 6, edge), new Point(centerX + 6, edge), new Point(centerX, Height - 1) };
             }
             else if (_arrowSide == ArrowSide.Left)
             {
