@@ -5,7 +5,6 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 namespace KDDDWJ
 {
@@ -43,8 +42,6 @@ namespace KDDDWJ
         private readonly Button _btnHelp = new Button();
         private readonly Button _btnMenu = new Button();
         private readonly ContextMenuStrip _settingsMenu = new ContextMenuStrip();
-        private readonly ToolStripMenuItem _menuInstall = new ToolStripMenuItem("安装文件夹右键菜单");
-        private readonly ToolStripMenuItem _menuRemove = new ToolStripMenuItem("移除文件夹右键菜单");
         private readonly ToolStripMenuItem _menuOpenData = new ToolStripMenuItem("打开数据目录");
         private readonly Label _lblTitle = new Label();
         private readonly Label _lblSubtitle = new Label();
@@ -526,13 +523,8 @@ namespace KDDDWJ
             _btnRestoreSelected.Click += delegate { OnRestoreSelected(); };
             _btnHelp.Click += delegate { ToggleHelp(); };
 
-            _settingsMenu.Items.Add(_menuInstall);
-            _settingsMenu.Items.Add(_menuRemove);
-            _settingsMenu.Items.Add(new ToolStripSeparator());
             _settingsMenu.Items.Add(_menuOpenData);
             _btnMenu.Click += delegate { _settingsMenu.Show(_btnMenu, new Point(0, _btnMenu.Height)); };
-            _menuInstall.Click += delegate { InstallContextMenu(); };
-            _menuRemove.Click += delegate { RemoveContextMenu(); };
             _menuOpenData.Click += delegate { OpenDataFolder(); };
             _list.DoubleClick += delegate { OnListDoubleClick(); };
             Resize += delegate { ApplyLayout(); };
@@ -587,54 +579,6 @@ namespace KDDDWJ
             }
             catch
             {
-            }
-        }
-
-        private const string ContextMenuKey = @"Software\Classes\Directory\shell\KDDDWJ.SetIcon";
-        private const string ContextRestoreKey = @"Software\Classes\Directory\shell\KDDDWJ.Restore";
-
-        /// <summary>装文件夹右键菜单。只写当前用户注册表，不需要管理员，可随时移除。</summary>
-        private void InstallContextMenu()
-        {
-            try
-            {
-                string exe = Application.ExecutablePath;
-                WriteMenuKey(ContextMenuKey, "用「看得懂的文件」设置图标", "\"" + exe + "\" --set \"%1\"", exe);
-                WriteMenuKey(ContextRestoreKey, "用「看得懂的文件」还原", "\"" + exe + "\" --restore \"%1\"", exe);
-                Native.NotifyAssociations();
-                SetStatus("右键菜单已安装（只写当前用户，随时可以移除）");
-            }
-            catch (Exception ex)
-            {
-                SetError("安装右键菜单失败：" + ex.Message);
-            }
-        }
-
-        private static void WriteMenuKey(string keyPath, string text, string command, string exe)
-        {
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyPath))
-            {
-                key.SetValue(null, text);
-                key.SetValue("Icon", "\"" + exe + "\"");
-                using (RegistryKey cmd = key.CreateSubKey("command"))
-                {
-                    cmd.SetValue(null, command);
-                }
-            }
-        }
-
-        private void RemoveContextMenu()
-        {
-            try
-            {
-                Registry.CurrentUser.DeleteSubKeyTree(ContextMenuKey, false);
-                Registry.CurrentUser.DeleteSubKeyTree(ContextRestoreKey, false);
-                Native.NotifyAssociations();
-                SetStatus("右键菜单已移除");
-            }
-            catch (Exception ex)
-            {
-                SetError("移除右键菜单失败：" + ex.Message);
             }
         }
 
