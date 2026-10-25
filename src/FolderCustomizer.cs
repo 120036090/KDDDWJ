@@ -137,15 +137,27 @@ namespace KDDDWJ
         /// <summary>应用图标 / 显示名称。iconResource 为 desktop.ini 中 IconResource 的完整值，null 表示清除图标。</summary>
         public static OpResult Apply(string folderPath, string iconResource, string displayName)
         {
+            return ApplyCore(folderPath, iconResource, displayName, true);
+        }
+
+        /// <summary>只换图标，保留 desktop.ini 里已有的显示名和其它内容（批量应用图标时用）。</summary>
+        public static OpResult ApplyIconOnly(string folderPath, string iconResource)
+        {
+            if (string.IsNullOrEmpty(iconResource)) return OpResult.Fail("没有可用的图标。");
+            return ApplyCore(folderPath, iconResource, null, false);
+        }
+
+        private static OpResult ApplyCore(string folderPath, string iconResource, string displayName, bool updateDisplayName)
+        {
             string folder = NormalizeFolder(folderPath);
             if (folder == null) return OpResult.Fail("请先选择文件夹。");
             if (!Directory.Exists(folder)) return OpResult.Fail("文件夹不存在：" + folder);
             if (IsRootFolder(folder)) return OpResult.Fail("不能对磁盘根目录设置，请选择根目录下的具体文件夹。");
 
-            displayName = CleanText(displayName, 100);
+            displayName = updateDisplayName ? CleanText(displayName, 100) : null;
             iconResource = string.IsNullOrEmpty(iconResource) ? null : iconResource.Trim();
 
-            if (!string.IsNullOrEmpty(displayName) && displayName.StartsWith("@", StringComparison.Ordinal))
+            if (updateDisplayName && !string.IsNullOrEmpty(displayName) && displayName.StartsWith("@", StringComparison.Ordinal))
             {
                 return OpResult.Fail("显示名称不能以 @ 开头：Windows 会把它当成资源引用，名字不会显示出来。");
             }
@@ -182,7 +194,9 @@ namespace KDDDWJ
                 }
 
                 record.IconStoredPath = StoredIconFromResource(iconResource, folder);
-                record.DisplayName = displayName;
+                record.DisplayName = updateDisplayName
+                    ? displayName
+                    : (previousRecord != null ? previousRecord.DisplayName : ReadDisplayName(iniFile));
                 record.AppliedAt = DateTime.Now;
 
                 // 记录先落盘：数据目录写不进去（U 盘只读、目录被占用）时，
@@ -205,8 +219,11 @@ namespace KDDDWJ
                     IniDocument document = IniDocument.Load(iniFile);
                     if (!string.IsNullOrEmpty(iconResource)) document.Set(ShellSection, "IconResource", iconResource);
                     else document.Remove(ShellSection, "IconResource");
-                    if (!string.IsNullOrEmpty(displayName)) document.Set(ShellSection, "LocalizedResourceName", displayName);
-                    else document.Remove(ShellSection, "LocalizedResourceName");
+                    if (updateDisplayName)
+                    {
+                        if (!string.IsNullOrEmpty(displayName)) document.Set(ShellSection, "LocalizedResourceName", displayName);
+                        else document.Remove(ShellSection, "LocalizedResourceName");
+                    }
 
                     ClearReadOnly(iniFile);
                     document.Save(iniFile);
@@ -353,6 +370,21 @@ namespace KDDDWJ
         {
             try { return AppPaths.Root; }
             catch { return "(未知)"; }
+        }
+
+        private static string ReadDisplayName(string iniFile)
+        {
+            try
+            {
+                if (!File.Exists(iniFile)) return null;
+                string name = IniDocument.Load(iniFile).Get(ShellSection, "LocalizedResourceName");
+                if (string.IsNullOrEmpty(name) || name.StartsWith("@", StringComparison.Ordinal)) return null;
+                return name;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static string DescribeWriteError(Exception ex)

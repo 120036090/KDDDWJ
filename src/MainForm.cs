@@ -19,9 +19,11 @@ namespace KDDDWJ
         private readonly PictureBox _picIcon = new PictureBox();
         private readonly Label _lblIcon = new Label();
         private readonly Button _btnPick = new Button();
+        private readonly Button _btnBuiltIn = new Button();
         private readonly Button _btnClear = new Button();
         private readonly TextBox _txtName = new TextBox();
         private readonly Button _btnApply = new Button();
+        private readonly Button _btnBatchApply = new Button();
         private readonly Button _btnRestore = new Button();
         private readonly Button _btnRefresh = new Button();
         private readonly Button _btnRestoreAppearance = new Button();
@@ -50,6 +52,7 @@ namespace KDDDWJ
         private string _storedIconPath;
         private string _iconResource;
         private bool _iconCleared;
+        private string _builtInIconKey;
 
         public MainForm(string initialFolder)
         {
@@ -329,17 +332,22 @@ namespace KDDDWJ
             _picIcon.SizeMode = PictureBoxSizeMode.Zoom;
             Controls.Add(_picIcon);
 
-            _lblIcon.SetBounds(80, 108, 484, 46);
+            _lblIcon.SetBounds(80, 108, 408, 46);
             _lblIcon.ForeColor = Color.FromArgb(107, 114, 128);
             _lblIcon.Text = "未设置图标 · 可把图片或程序拖到这里";
             Controls.Add(_lblIcon);
 
-            _btnPick.SetBounds(580, 106, 80, 26);
+            _btnPick.SetBounds(496, 106, 76, 26);
             _btnPick.Text = "选择图标…";
             _btnPick.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnPick);
 
-            _btnClear.SetBounds(668, 106, 72, 26);
+            _btnBuiltIn.SetBounds(580, 106, 76, 26);
+            _btnBuiltIn.Text = "常用图标…";
+            _btnBuiltIn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Controls.Add(_btnBuiltIn);
+
+            _btnClear.SetBounds(664, 106, 76, 26);
             _btnClear.Text = "清除";
             _btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnClear);
@@ -357,6 +365,10 @@ namespace KDDDWJ
             _btnRefresh.SetBounds(142, 202, 120, 30);
             _btnRefresh.Text = "刷新图标";
             Controls.Add(_btnRefresh);
+
+            _btnBatchApply.SetBounds(274, 202, 110, 30);
+            _btnBatchApply.Text = "批量应用…";
+            Controls.Add(_btnBatchApply);
 
             // 还原单独放在一个框里，用自己的路径框，可以直接拖文件夹进来
             _gbRestore.SetBounds(20, 260, 720, 50);
@@ -397,7 +409,7 @@ namespace KDDDWJ
             _list.SetBounds(20, 336, 720, 110);
             _list.View = View.Details;
             _list.FullRowSelect = true;
-            _list.MultiSelect = false;
+            _list.MultiSelect = true;
             _list.HideSelection = false;
             _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
             _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
@@ -470,7 +482,9 @@ namespace KDDDWJ
             _btnBrowse.Click += delegate { BrowseFolder(); };
             _btnPick.Click += delegate { PickIcon(); };
             _btnClear.Click += delegate { ClearIcon(); };
+            _btnBuiltIn.Click += delegate { PickBuiltIn(); };
             _btnApply.Click += delegate { OnApply(); };
+            _btnBatchApply.Click += delegate { OnBatchApply(); };
             _btnRestore.Click += delegate { OnRestore(); };
             _btnRefresh.Click += delegate { OnRefreshIcons(); };
             _btnRestoreAppearance.Click += delegate { OnRestoreAppearance(); };
@@ -612,6 +626,7 @@ namespace KDDDWJ
             _storedIconPath = null;
             _iconResource = null;
             _iconCleared = false;
+            _builtInIconKey = null;
             SetPreview(null);
 
             if (string.IsNullOrEmpty(_restoreFolder)) SetRestoreFolder(folder, false);
@@ -673,6 +688,7 @@ namespace KDDDWJ
                 return;
             }
 
+            _builtInIconKey = null;
             Image extracted = IconLibrary.LoadPreview(file, 56, index);
             if (extracted == null)
             {
@@ -695,6 +711,8 @@ namespace KDDDWJ
                 SetStatus("找不到这个文件");
                 return;
             }
+
+            _builtInIconKey = null;
 
             Cursor previous = Cursor;
             try
@@ -925,6 +943,7 @@ namespace KDDDWJ
             _storedIconPath = null;
             _iconResource = null;
             _iconCleared = true;
+            _builtInIconKey = null;
             SetPreview(null);
             _lblIcon.Text = "应用后恢复系统默认图标";
             SetStatus("已清除图标");
@@ -934,7 +953,32 @@ namespace KDDDWJ
         {
             if (_folder == null) { SetStatus("请先选择文件夹"); return; }
 
-            if (_iconSourceFile != null)
+            if (_builtInIconKey != null)
+            {
+                BuiltInIcon builtIn = BuiltInIcons.Find(_builtInIconKey);
+                if (builtIn == null)
+                {
+                    SetError("内置图标不存在，请重新选择");
+                    return;
+                }
+                try
+                {
+                    string generatedResource;
+                    using (Bitmap bitmap = BuiltInIcons.Render(builtIn, 256))
+                    {
+                        _storedIconPath = IconLibrary.ImportGenerated(bitmap, _folder, out generatedResource);
+                    }
+                    _iconResource = generatedResource;
+                    _iconCleared = false;
+                    _builtInIconKey = null;
+                }
+                catch (Exception ex)
+                {
+                    SetError("图标处理失败：" + ex.Message);
+                    return;
+                }
+            }
+            else if (_iconSourceFile != null)
             {
                 try
                 {
@@ -967,6 +1011,132 @@ namespace KDDDWJ
             RefreshList();
             SetStatus("已应用");
             OfferRefreshIfNeeded("已应用。", _folder);
+        }
+
+        /// <summary>挑一个程序现画的常用图标，套到当前文件夹。</summary>
+        private void PickBuiltIn()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            using (BuiltInIconPickerForm picker = new BuiltInIconPickerForm())
+            {
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                BuiltInIcon icon = BuiltInIcons.Find(picker.SelectedKey);
+                if (icon == null) return;
+
+                _builtInIconKey = icon.Key;
+                _iconSourceFile = null;
+                _iconSourceIndex = -1;
+                _iconCleared = false;
+                SetPreview(BuiltInIcons.Render(icon, 56));
+                _lblIcon.Text = "新图标：常用图标 · " + icon.Text;
+                SetStatus("已选择图标");
+            }
+        }
+
+        /// <summary>把当前选的图标批量套到子文件夹：只换图标，各文件夹自己的显示名不动。</summary>
+        private void OnBatchApply()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            BuiltInIcon builtIn = null;
+            string sourceFile = null;
+            int sourceIndex = -1;
+
+            if (_builtInIconKey != null)
+            {
+                builtIn = BuiltInIcons.Find(_builtInIconKey);
+            }
+            else if (_iconSourceFile != null && File.Exists(_iconSourceFile))
+            {
+                sourceFile = _iconSourceFile;
+                sourceIndex = _iconSourceIndex;
+            }
+            else if (!string.IsNullOrEmpty(_iconResource))
+            {
+                string resolved = FolderCustomizer.IconResourceToFile(_iconResource, _folder);
+                if (resolved != null && File.Exists(resolved)) sourceFile = resolved;
+            }
+
+            if (builtIn == null && sourceFile == null)
+            {
+                SetError("先选一个图标（常用图标、图片或程序），再批量应用");
+                return;
+            }
+
+            using (BatchApplyForm dialog = new BatchApplyForm(_folder))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK || dialog.SelectedFolders == null) return;
+
+                List<string> targets = dialog.SelectedFolders;
+                int ok = 0;
+                int fail = 0;
+                string firstError = null;
+
+                Cursor previous = Cursor;
+                _btnApply.Enabled = false;
+                _btnBatchApply.Enabled = false;
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    for (int i = 0; i < targets.Count; i++)
+                    {
+                        string target = targets[i];
+                        SetStatus("批量应用中… " + (i + 1) + "/" + targets.Count + "：" + Path.GetFileName(target));
+                        _status.Refresh();
+                        Application.DoEvents();
+
+                        string resource;
+                        string stored = null;
+                        try
+                        {
+                            if (builtIn != null)
+                            {
+                                using (Bitmap bitmap = BuiltInIcons.Render(builtIn, 256))
+                                {
+                                    stored = IconLibrary.ImportGenerated(bitmap, target, out resource);
+                                }
+                            }
+                            else
+                            {
+                                stored = IconLibrary.ImportIco(sourceFile, target, sourceIndex, out resource);
+                            }
+
+                            OpResult result = FolderCustomizer.ApplyIconOnly(target, resource);
+                            if (result.Ok)
+                            {
+                                ok++;
+                                continue;
+                            }
+
+                            fail++;
+                            if (firstError == null) firstError = result.Message;
+                        }
+                        catch (Exception ex)
+                        {
+                            fail++;
+                            if (firstError == null) firstError = ex.Message;
+                        }
+
+                        if (stored != null) FolderCustomizer.TryDeleteFile(stored);
+                    }
+                }
+                finally
+                {
+                    Cursor = previous;
+                    UpdateButtons();
+                }
+
+                RefreshList();
+                if (fail == 0)
+                {
+                    SetStatus("批量应用完成：" + ok + " 个文件夹");
+                }
+                else
+                {
+                    SetError("批量应用完成：成功 " + ok + " 个，失败 " + fail + " 个；第一个错误：" + firstError);
+                }
+            }
         }
 
         /// <summary>只还原图标和显示名：不清其它 desktop.ini 内容，也不动文件夹里的文件。</summary>
@@ -1099,19 +1269,48 @@ namespace KDDDWJ
         private void OnRestoreSelected()
         {
             if (_list.SelectedItems.Count == 0) { SetStatus("请先在列表中选择一个文件夹"); return; }
-            string folder = _list.SelectedItems[0].Tag as string;
-            if (string.IsNullOrEmpty(folder)) return;
 
-            OpResult result = FolderCustomizer.Restore(folder);
-            if (!result.Ok)
+            List<string> folders = new List<string>();
+            foreach (ListViewItem item in _list.SelectedItems)
             {
-                SetError(result.Message);
-                return;
+                string folder = item.Tag as string;
+                if (!string.IsNullOrEmpty(folder)) folders.Add(folder);
+            }
+            if (folders.Count == 0) return;
+
+            int ok = 0;
+            int fail = 0;
+            string firstError = null;
+            bool currentRestored = false;
+
+            Cursor previous = Cursor;
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                foreach (string folder in folders)
+                {
+                    OpResult result = FolderCustomizer.Restore(folder);
+                    if (result.Ok)
+                    {
+                        ok++;
+                        if (string.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase)) currentRestored = true;
+                    }
+                    else
+                    {
+                        fail++;
+                        if (firstError == null) firstError = result.Message;
+                    }
+                }
+            }
+            finally
+            {
+                Cursor = previous;
             }
 
-            if (string.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase)) SetFolder(folder);
+            if (currentRestored) SetFolder(_folder);
             RefreshList();
-            SetStatus("已还原");
+            if (fail == 0) SetStatus("已还原 " + ok + " 个文件夹");
+            else SetError("还原完成：成功 " + ok + " 个，失败 " + fail + " 个；第一个错误：" + firstError);
         }
 
         private void OnListDoubleClick()
@@ -1159,6 +1358,7 @@ namespace KDDDWJ
             _btnRestore.Enabled = hasRestoreFolder;
             _btnRestoreAppearance.Enabled = hasRestoreFolder;
             _btnRestoreSelected.Enabled = _list.Items.Count > 0;
+            _btnBatchApply.Enabled = hasFolder;
         }
 
         private void SetPreview(Image image)

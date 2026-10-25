@@ -75,6 +75,8 @@ namespace KDDDWJ
                 ScenarioRenameKeepsIcon(work);
                 ScenarioLostRecordRestore(work);
                 ScenarioAtNameRejected(work);
+                ScenarioBuiltInIcons(work);
+                ScenarioIconOnlyKeepsName(work);
             }
             catch (Exception ex)
             {
@@ -404,6 +406,96 @@ namespace KDDDWJ
             OpResult result = FolderCustomizer.Apply(target, null, "@资源字符串");
             Check("以 @ 开头的显示名被拒绝", !result.Ok, result.Message);
             Check("被拒绝时没有写入 desktop.ini", !File.Exists(Path.Combine(target, "desktop.ini")), "");
+        }
+
+        private static void ScenarioBuiltInIcons(string work)
+        {
+            Section("场景 8：常用图标（程序现画）");
+
+            BuiltInIcon icon = BuiltInIcons.All[0];
+            using (Bitmap bitmap = BuiltInIcons.Render(icon, 256))
+            {
+                Check("常用图标能画出来", bitmap != null && bitmap.Width == 256 && bitmap.Height == 256,
+                    bitmap == null ? "(null)" : bitmap.Width + "x" + bitmap.Height);
+            }
+
+            string target = Path.Combine(work, "BuiltInIcon");
+            Directory.CreateDirectory(target);
+
+            string generated;
+            string ico;
+            using (Bitmap bitmap = BuiltInIcons.Render(icon, 256))
+            {
+                ico = IconLibrary.ImportGenerated(bitmap, target, out generated);
+            }
+            Check("常用图标能写成 .ico", File.Exists(ico), ico);
+
+            OpResult result = FolderCustomizer.Apply(target, generated, "常用图标测试");
+            Check("常用图标能应用到文件夹", result.Ok, result.Message);
+
+            IniDocument document = IniDocument.Load(Path.Combine(target, "desktop.ini"));
+            Check("IconResource 指向生成的图标",
+                document.Get(".ShellClassInfo", "IconResource") == generated,
+                document.Get(".ShellClassInfo", "IconResource") ?? "(空)");
+
+            FolderCustomizer.Restore(target);
+        }
+
+        private static void ScenarioIconOnlyKeepsName(string work)
+        {
+            Section("场景 9：批量改图标时保留各自显示名");
+
+            string one = Path.Combine(work, "BatchOne");
+            string two = Path.Combine(work, "BatchTwo");
+            Directory.CreateDirectory(one);
+            Directory.CreateDirectory(two);
+
+            string png = Path.Combine(work, "batch.png");
+            using (Bitmap bitmap = new Bitmap(32, 32))
+            {
+                using (Graphics graphics = Graphics.FromImage(bitmap)) graphics.Clear(Color.Purple);
+                bitmap.Save(png, ImageFormat.Png);
+            }
+
+            string resourceOne;
+            string icoOne = IconLibrary.ImportIco(png, one, out resourceOne);
+            OpResult result = FolderCustomizer.Apply(one, resourceOne, "第一个名字");
+            Check("文件夹一应用成功", result.Ok, result.Message);
+
+            string resourceTwo;
+            string icoTwo = IconLibrary.ImportIco(png, two, out resourceTwo);
+            result = FolderCustomizer.Apply(two, resourceTwo, "第二个名字");
+            Check("文件夹二应用成功", result.Ok, result.Message);
+
+            BuiltInIcon icon = BuiltInIcons.Find("code");
+            foreach (string folder in new string[] { one, two })
+            {
+                string generated;
+                string ico;
+                using (Bitmap bitmap = BuiltInIcons.Render(icon, 256))
+                {
+                    ico = IconLibrary.ImportGenerated(bitmap, folder, out generated);
+                }
+                result = FolderCustomizer.ApplyIconOnly(folder, generated);
+                Check("只换图标成功：" + Path.GetFileName(folder), result.Ok, result.Message);
+            }
+
+            Check("文件夹一的显示名保留",
+                IniDocument.Load(Path.Combine(one, "desktop.ini")).Get(".ShellClassInfo", "LocalizedResourceName") == "第一个名字",
+                "");
+            Check("文件夹二的显示名保留",
+                IniDocument.Load(Path.Combine(two, "desktop.ini")).Get(".ShellClassInfo", "LocalizedResourceName") == "第二个名字",
+                "");
+            Check("文件夹一的图标已换",
+                IniDocument.Load(Path.Combine(one, "desktop.ini")).Get(".ShellClassInfo", "IconResource") != resourceOne,
+                "");
+            FolderRecord record = FolderRecord.Load(one);
+            Check("批量改图标后记录里的显示名没丢",
+                record != null && record.DisplayName == "第一个名字",
+                record == null ? "(无记录)" : record.DisplayName ?? "(空)");
+
+            FolderCustomizer.Restore(one);
+            FolderCustomizer.Restore(two);
         }
 
         private static void Section(string title)

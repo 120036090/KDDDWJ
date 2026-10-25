@@ -41,24 +41,7 @@ namespace KDDDWJ
                 throw new FileNotFoundException("找不到图标文件：" + sourceFile);
             }
 
-            string destination;
-            if (AppPaths.IsPortable)
-            {
-                // 每次都用新的文件名：Windows 会按“图标文件路径”缓存，
-                // 覆盖同名文件时资源管理器可能一直显示旧图标；换名字就能立即刷新。
-                string stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
-                destination = Path.Combine(folderPath, PortableIconPrefix + "_" + stamp + ".ico");
-            }
-            else
-            {
-                string key = AppPaths.KeyFor(folderPath);
-                string stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
-                destination = Path.Combine(AppPaths.IconsDir, key + "_" + stamp + ".ico");
-                if (File.Exists(destination))
-                {
-                    destination = Path.Combine(AppPaths.IconsDir, key + "_" + stamp + "_" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".ico");
-                }
-            }
+            string destination = BuildDestination(folderPath);
 
             if (iconIndex >= 0)
             {
@@ -129,6 +112,40 @@ namespace KDDDWJ
                 }
             }
 
+            return FinishIcon(destination, out iconResource);
+        }
+
+        /// <summary>把内存里画好的图片直接写成文件夹图标（常用图标用）。</summary>
+        public static string ImportGenerated(Bitmap source, string folderPath, out string iconResource)
+        {
+            if (source == null) throw new ArgumentNullException("source");
+            string destination = BuildDestination(folderPath);
+            IcoWriter.Write(source, destination);
+            return FinishIcon(destination, out iconResource);
+        }
+
+        private static string BuildDestination(string folderPath)
+        {
+            if (AppPaths.IsPortable)
+            {
+                // 每次都用新的文件名：Windows 会按“图标文件路径”缓存，
+                // 覆盖同名文件时资源管理器可能一直显示旧图标；换名字就能立即刷新。
+                string stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                return Path.Combine(folderPath, PortableIconPrefix + "_" + stamp + ".ico");
+            }
+
+            string key = AppPaths.KeyFor(folderPath);
+            string stamp2 = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+            string destination = Path.Combine(AppPaths.IconsDir, key + "_" + stamp2 + ".ico");
+            if (File.Exists(destination))
+            {
+                destination = Path.Combine(AppPaths.IconsDir, key + "_" + stamp2 + "_" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".ico");
+            }
+            return destination;
+        }
+
+        private static string FinishIcon(string destination, out string iconResource)
+        {
             if (AppPaths.IsPortable)
             {
                 File.SetAttributes(destination, FileAttributes.Hidden | FileAttributes.System);
