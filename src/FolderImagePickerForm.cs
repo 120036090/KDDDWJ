@@ -22,8 +22,6 @@ namespace KDDDWJ
         private readonly Label _lblStatus = new Label();
         private readonly ProgressBar _progress = new ProgressBar();
         private readonly ListView _list = new ListView();
-        private readonly Button _btnUse = new Button();
-        private readonly Button _btnClose = new Button();
         private readonly ImageList _images = new ImageList();
 
         private readonly HashSet<string> _seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -58,24 +56,13 @@ namespace KDDDWJ
             _images.ColorDepth = ColorDepth.Depth32Bit;
             _images.ImageSize = new Size(64, 64);
 
-            _list.SetBounds(14, 36, 512, 292);
+            _list.SetBounds(14, 36, 512, 330);
             _list.View = View.LargeIcon;
             _list.LargeImageList = _images;
             _list.MultiSelect = false;
             _list.HideSelection = false;
             _list.DoubleClick += delegate { UseSelected(); };
             Controls.Add(_list);
-
-            _btnUse.SetBounds(360, 336, 80, 28);
-            _btnUse.Text = "用这张";
-            _btnUse.Enabled = false;
-            _btnUse.Click += delegate { UseSelected(); };
-            Controls.Add(_btnUse);
-
-            _btnClose.SetBounds(448, 336, 78, 28);
-            _btnClose.Text = "关闭";
-            _btnClose.Click += delegate { Close(); };
-            Controls.Add(_btnClose);
 
             AllowDrop = true;
             DragEnter += delegate(object sender, DragEventArgs e)
@@ -140,9 +127,7 @@ namespace KDDDWJ
             int top = _progress.Visible ? 58 : 36;
             _lblStatus.SetBounds(14, 12, ClientSize.Width - 28, 20);
             _progress.SetBounds(14, 36, ClientSize.Width - 28, 14);
-            _list.SetBounds(14, top, ClientSize.Width - 28, Math.Max(80, ClientSize.Height - top - 52));
-            _btnUse.SetBounds(ClientSize.Width - 180, ClientSize.Height - 44, 80, 28);
-            _btnClose.SetBounds(ClientSize.Width - 92, ClientSize.Height - 44, 78, 28);
+            _list.SetBounds(14, top, ClientSize.Width - 28, Math.Max(80, ClientSize.Height - top - 12));
         }
 
         private void Scan(string folder, int generation)
@@ -209,7 +194,7 @@ namespace KDDDWJ
 
             if (added)
             {
-                _btnUse.Enabled = true;
+
                 if (_list.SelectedItems.Count == 0 && _list.Items.Count > 0) _list.Items[0].Selected = true;
             }
             UpdateStatus();
@@ -225,7 +210,7 @@ namespace KDDDWJ
                 _list.Items.RemoveAt(i);
                 if (path != null) _seen.Remove(path);
             }
-            if (_list.Items.Count == 0) _btnUse.Enabled = false;
+
         }
 
         private void UpdateStatus()
