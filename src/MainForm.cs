@@ -55,8 +55,8 @@ namespace KDDDWJ
             AutoScaleDimensions = new SizeF(96F, 96F);
             Text = "看得懂的文件";
             Font = new Font("Microsoft YaHei UI", 9F);
-            ClientSize = new Size(760, 600);
-            MinimumSize = new Size(776, 640);
+            ClientSize = new Size(760, 478);
+            MinimumSize = new Size(776, 518);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.White;
             DoubleBuffered = true;
@@ -288,114 +288,111 @@ namespace KDDDWJ
             _lblTitle.Text = "看得懂的文件";
             _lblTitle.Font = new Font("Microsoft YaHei UI", 15.5F, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(23, 33, 45);
-            _lblTitle.SetBounds(20, 14, 540, 34);
+            _lblTitle.SetBounds(20, 10, 540, 32);
             Controls.Add(_lblTitle);
 
-            _lblSubtitle.Text = "只改资源管理器的显示，真实文件夹名和路径不变。";
+            _lblSubtitle.Text = "只改显示，不动文件";
             _lblSubtitle.ForeColor = Color.FromArgb(107, 114, 128);
-            _lblSubtitle.SetBounds(20, 48, 720, 20);
+            _lblSubtitle.SetBounds(20, 44, 540, 18);
             Controls.Add(_lblSubtitle);
 
-            _btnHelp.SetBounds(580, 12, 168, 30);
+            _btnHelp.SetBounds(580, 8, 168, 28);
             _btnHelp.Text = "不会用就点";
             _btnHelp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnHelp);
 
 
 
-            _txtPath.SetBounds(20, 82, 552, 28);
+            _txtPath.SetBounds(20, 70, 552, 26);
             _txtPath.ReadOnly = true;
             _txtPath.BackColor = Color.White;
             _txtPath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_txtPath);
 
-            _btnBrowse.SetBounds(580, 82, 80, 28);
+            _btnBrowse.SetBounds(580, 70, 80, 26);
             _btnBrowse.Text = "浏览…";
             _btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnBrowse);
 
-            _btnOpen.SetBounds(668, 82, 72, 28);
+            _btnOpen.SetBounds(668, 70, 72, 26);
             _btnOpen.Text = "打开";
             _btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnOpen);
 
-            _picIcon.SetBounds(20, 122, 56, 56);
+            _picIcon.SetBounds(20, 106, 52, 52);
             _picIcon.BackColor = Color.FromArgb(249, 250, 251);
             _picIcon.BorderStyle = BorderStyle.FixedSingle;
             _picIcon.SizeMode = PictureBoxSizeMode.Zoom;
             Controls.Add(_picIcon);
 
-            _lblIcon.SetBounds(88, 124, 484, 44);
+            _lblIcon.SetBounds(80, 108, 484, 46);
             _lblIcon.ForeColor = Color.FromArgb(107, 114, 128);
             _lblIcon.Text = "未设置图标 · 可把图片或程序拖到这里";
             Controls.Add(_lblIcon);
 
-            _btnPick.SetBounds(580, 122, 80, 28);
+            _btnPick.SetBounds(580, 106, 80, 26);
             _btnPick.Text = "选择图标…";
             _btnPick.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnPick);
 
-            _btnClear.SetBounds(668, 122, 72, 28);
+            _btnClear.SetBounds(668, 106, 72, 26);
             _btnClear.Text = "清除";
             _btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnClear);
 
-            _txtName.SetBounds(20, 196, 720, 28);
+            _txtName.SetBounds(20, 166, 720, 26);
             _txtName.MaxLength = 100;
             _txtName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_txtName);
 
-            _btnApply.SetBounds(20, 240, 120, 34);
+            _btnApply.SetBounds(20, 202, 110, 30);
             _btnApply.Text = "应用";
             _btnApply.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
             Controls.Add(_btnApply);
 
-            _btnRefresh.SetBounds(152, 240, 130, 34);
+            _btnRefresh.SetBounds(142, 202, 120, 30);
             _btnRefresh.Text = "刷新图标";
             Controls.Add(_btnRefresh);
 
             // 还原单独放在一个框里，用自己的路径框，可以直接拖文件夹进来
-            _gbRestore.SetBounds(20, 286, 720, 104);
-            _gbRestore.Text = "还原（只处理图标和显示名）";
+            _gbRestore.SetBounds(20, 242, 720, 58);
+            _gbRestore.Text = "还原（也可以把文件夹拖进来）";
             _gbRestore.ForeColor = Color.FromArgb(55, 65, 81);
             _gbRestore.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_gbRestore);
 
-            _lblRestorePath.Text = "要还原的文件夹：";
-            _lblRestorePath.SetBounds(12, 30, 110, 22);
-            _gbRestore.Controls.Add(_lblRestorePath);
 
-            _txtRestorePath.SetBounds(120, 28, 386, 26);
+            _txtRestorePath.SetBounds(12, 22, 300, 24);
             _txtRestorePath.ReadOnly = true;
             _txtRestorePath.BackColor = Color.White;
             _txtRestorePath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _gbRestore.Controls.Add(_txtRestorePath);
 
-            _btnRestoreBrowse.SetBounds(514, 26, 74, 26);
+            _btnRestoreBrowse.SetBounds(318, 20, 58, 24);
             _btnRestoreBrowse.Text = "浏览…";
             _btnRestoreBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _gbRestore.Controls.Add(_btnRestoreBrowse);
 
-            _btnRestore.SetBounds(12, 62, 120, 30);
+            _btnRestore.SetBounds(384, 20, 64, 26);
             _btnRestore.Text = "还原";
             _gbRestore.Controls.Add(_btnRestore);
 
-            _btnRestoreAppearance.SetBounds(142, 62, 176, 30);
+            _btnRestoreAppearance.SetBounds(454, 20, 150, 26);
             _btnRestoreAppearance.Text = "只还原图标和名字";
             _gbRestore.Controls.Add(_btnRestoreAppearance);
 
             _lblList.Text = "已应用的文件夹";
             _lblList.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
             _lblList.ForeColor = Color.FromArgb(23, 33, 45);
-            _lblList.SetBounds(20, 404, 480, 22);
+            _lblList.SetBounds(20, 312, 480, 22);
             Controls.Add(_lblList);
 
-            _btnRestoreSelected.SetBounds(620, 400, 120, 26);
+            _btnRestoreSelected.SetBounds(620, 308, 120, 26);
             _btnRestoreSelected.Text = "还原选中";
             _btnRestoreSelected.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnRestoreSelected);
 
-            _list.SetBounds(20, 428, 720, 120);
+            _list.SetBounds(20, 336, 720, 110);
             _list.View = View.Details;
             _list.FullRowSelect = true;
             _list.MultiSelect = false;
@@ -407,7 +404,7 @@ namespace KDDDWJ
             _list.Columns.Add("时间", 116);
             Controls.Add(_list);
 
-            _status.SetBounds(20, 566, 720, 20);
+            _status.SetBounds(20, 456, 720, 20);
             _status.ForeColor = Color.FromArgb(55, 65, 81);
             _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             Controls.Add(_status);
