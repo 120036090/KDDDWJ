@@ -651,6 +651,30 @@ namespace KDDDWJ
         }
 
         /// <summary>从图片或程序文件里取出图标并显示到预览框（选择文件和拖拽共用）。</summary>
+        /// <summary>直接用某个文件里的第 index 个图标（不再弹一次图标选择）。</summary>
+        private void ApplyIconSource(string file, int index)
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file))
+            {
+                SetStatus("找不到这个文件");
+                return;
+            }
+
+            Image extracted = IconLibrary.LoadPreview(file, 56, index);
+            if (extracted == null)
+            {
+                SetStatus("无法提取这个图标");
+                return;
+            }
+
+            SetPreview(extracted);
+            _iconSourceFile = file;
+            _iconSourceIndex = index;
+            _iconCleared = false;
+            _lblIcon.Text = "新图标：" + Path.GetFileName(file) + "（图标 " + index + "）";
+            SetStatus("已选择图标");
+        }
+
         private void LoadIconFile(string file)
         {
             if (string.IsNullOrEmpty(file) || !File.Exists(file))
@@ -777,7 +801,14 @@ namespace KDDDWJ
                 {
                     if (_imagePicker != null && !string.IsNullOrEmpty(_imagePicker.SelectedFile))
                     {
-                        LoadIconFile(_imagePicker.SelectedFile);
+                        if (_imagePicker.SelectedIndex >= 0)
+                        {
+                            ApplyIconSource(_imagePicker.SelectedFile, _imagePicker.SelectedIndex);
+                        }
+                        else
+                        {
+                            LoadIconFile(_imagePicker.SelectedFile);
+                        }
                     }
                 };
                 _imagePicker.FormClosed += delegate { _imagePicker = null; };
