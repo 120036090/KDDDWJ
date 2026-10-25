@@ -79,6 +79,7 @@ namespace KDDDWJ
                 ScenarioBuiltInIcons(work);
                 ScenarioIconOnlyKeepsName(work);
                 ScenarioBatchCollect(work);
+                ScenarioPartialRestore(work);
             }
             catch (Exception ex)
             {
@@ -516,6 +517,46 @@ namespace KDDDWJ
 
             List<string> all = BatchApplyForm.CollectFolders(root, true, 100);
             Check("递归能列到孙子文件夹", all.Count == 3, "数量=" + all.Count);
+        }
+
+        private static void ScenarioPartialRestore(string work)
+        {
+            Section("场景 11：只还原名字 / 只还原图标");
+
+            string target = Path.Combine(work, "PartialRestore");
+            Directory.CreateDirectory(target);
+            string png = Path.Combine(work, "partial.png");
+            using (Bitmap bitmap = new Bitmap(40, 40))
+            {
+                using (Graphics graphics = Graphics.FromImage(bitmap)) graphics.Clear(Color.Teal);
+                bitmap.Save(png, ImageFormat.Png);
+            }
+
+            string resource;
+            string ico = IconLibrary.ImportIco(png, target, out resource);
+            OpResult result = FolderCustomizer.Apply(target, resource, "部分还原");
+            Check("应用图标和名字成功", result.Ok, result.Message);
+
+            // 先只还原图标：名字要留着
+            result = FolderCustomizer.RestoreIconOnly(target);
+            Check("只还原图标成功", result.Ok, result.Message);
+            IniDocument document = IniDocument.Load(Path.Combine(target, "desktop.ini"));
+            Check("只还原图标后显示名还在",
+                document.Get(".ShellClassInfo", "LocalizedResourceName") == "部分还原",
+                document.Get(".ShellClassInfo", "LocalizedResourceName") ?? "(空)");
+            Check("只还原图标后 IconResource 已清掉",
+                string.IsNullOrEmpty(document.Get(".ShellClassInfo", "IconResource")),
+                document.Get(".ShellClassInfo", "IconResource") ?? "(空)");
+            Check("只还原图标后图标文件已删", !File.Exists(ico), ico);
+
+            // 再只还原名字：图标已经没了，名字也要清掉
+            result = FolderCustomizer.RestoreDisplayNameOnly(target);
+            Check("只还原名字成功", result.Ok, result.Message);
+            string iniFile = Path.Combine(target, "desktop.ini");
+            Check("只还原名字后显示名已清掉",
+                !File.Exists(iniFile) || string.IsNullOrEmpty(IniDocument.Load(iniFile).Get(".ShellClassInfo", "LocalizedResourceName")),
+                "");
+            FolderCustomizer.Restore(target);
         }
 
         private static void Section(string title)

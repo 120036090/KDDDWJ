@@ -24,9 +24,10 @@ namespace KDDDWJ
         private readonly TextBox _txtName = new TextBox();
         private readonly Button _btnApply = new Button();
         private readonly Button _btnBatchApply = new Button();
-        private readonly Button _btnRestore = new Button();
+        private readonly Button _btnRestoreAll = new Button();
         private readonly Button _btnRefresh = new Button();
-        private readonly Button _btnRestoreAppearance = new Button();
+        private readonly Button _btnRestoreName = new Button();
+        private readonly Button _btnRestoreIcon = new Button();
         private readonly GroupBox _gbRestore = new GroupBox();
         private readonly Label _lblRestorePath = new Label();
         private readonly TextBox _txtRestorePath = new TextBox();
@@ -162,13 +163,12 @@ namespace KDDDWJ
                 new HintBubble("填想显示的中文名，留空就只改图标", ArrowSide.Right),
                 new HintBubble("点这里生效", ArrowSide.Right),
                 new HintBubble("图标没变就点它", ArrowSide.Top),
-                new HintBubble("还原：恢复原样", ArrowSide.Top),
+                new HintBubble("全部还原：恢复原样", ArrowSide.Top),
                 new HintBubble("还原选中的那一个", ArrowSide.Right),
                 new HintBubble("再点一次收起", ArrowSide.Right),
                 new HintBubble("换个文件夹", ArrowSide.Bottom),
                 new HintBubble("选图片 / 程序", ArrowSide.Top),
-                new HintBubble("去掉图标", ArrowSide.Top),
-                new HintBubble("清图标和名字", ArrowSide.Left)
+                new HintBubble("去掉图标", ArrowSide.Top)
             };
 
             foreach (HintBubble hint in _hints)
@@ -181,7 +181,6 @@ namespace KDDDWJ
         {
             if (_hints == null) return;
             _hints[5].FadeOut();
-            _hints[11].FadeOut();
         }
 
         private void PositionHints()
@@ -193,13 +192,12 @@ namespace KDDDWJ
             PositionHintOnLeft(_hints[2], _txtName);
             PositionHintOnLeft(_hints[3], _btnApply);
             PositionHintBelow(_hints[4], _btnRefresh);
-            PositionHintBelow(_hints[5], _btnRestore);
+            PositionHintBelow(_hints[5], _btnRestoreAll);
             PositionHintOnLeft(_hints[6], _btnRestoreSelected);
             PositionHintOnLeft(_hints[7], _btnHelp);
             PositionHintAbove(_hints[8], _btnBrowse);
             PositionHintBelow(_hints[9], _btnPick);
             PositionHintBelow(_hints[10], _btnClear);
-            PositionHintOnRight(_hints[11], _btnRestoreAppearance);
         }
 
         private void PositionHintOnLeft(HintBubble hint, Control target)
@@ -392,17 +390,21 @@ namespace KDDDWJ
             _txtRestorePath.BackColor = Color.White;
             _gbRestore.Controls.Add(_txtRestorePath);
 
-            _btnRestoreBrowse.SetBounds(318, 18, 58, 26);
+            _btnRestoreBrowse.SetBounds(386, 18, 58, 26);
             _btnRestoreBrowse.Text = "浏览…";
             _gbRestore.Controls.Add(_btnRestoreBrowse);
 
-            _btnRestore.SetBounds(384, 18, 64, 26);
-            _btnRestore.Text = "还原";
-            _gbRestore.Controls.Add(_btnRestore);
+            _btnRestoreName.SetBounds(452, 18, 76, 26);
+            _btnRestoreName.Text = "还原名字";
+            _gbRestore.Controls.Add(_btnRestoreName);
 
-            _btnRestoreAppearance.SetBounds(454, 18, 150, 26);
-            _btnRestoreAppearance.Text = "只还原图标和名字";
-            _gbRestore.Controls.Add(_btnRestoreAppearance);
+            _btnRestoreIcon.SetBounds(536, 18, 76, 26);
+            _btnRestoreIcon.Text = "还原图标";
+            _gbRestore.Controls.Add(_btnRestoreIcon);
+
+            _btnRestoreAll.SetBounds(620, 18, 88, 26);
+            _btnRestoreAll.Text = "全部还原";
+            _gbRestore.Controls.Add(_btnRestoreAll);
 
             _lblList.Text = "已应用的文件夹";
             _lblList.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
@@ -454,9 +456,10 @@ namespace KDDDWJ
 
             // 控件往下让出 GroupBox 标题的位置，别压住“还原（也可以把文件夹拖进来）”
             int right = width - 12;
-            _btnRestoreAppearance.SetBounds(right - 150, 18, 150, 26);
-            _btnRestore.SetBounds(right - 150 - 8 - 64, 18, 64, 26);
-            _btnRestoreBrowse.SetBounds(right - 150 - 8 - 64 - 8 - 58, 18, 58, 26);
+            _btnRestoreAll.SetBounds(right - 88, 18, 88, 26);
+            _btnRestoreIcon.SetBounds(right - 88 - 8 - 76, 18, 76, 26);
+            _btnRestoreName.SetBounds(right - 88 - 8 - 76 - 8 - 76, 18, 76, 26);
+            _btnRestoreBrowse.SetBounds(right - 88 - 8 - 76 - 8 - 76 - 8 - 58, 18, 58, 26);
             _txtRestorePath.SetBounds(12, 20, Math.Max(60, _btnRestoreBrowse.Left - 20), 24);
 
             int headerY = (_restoreExpanded ? _gbRestore.Bottom : _btnRestoreToggle.Bottom) + 6;
@@ -495,9 +498,10 @@ namespace KDDDWJ
             _btnBuiltIn.Click += delegate { PickBuiltIn(); };
             _btnApply.Click += delegate { OnApply(); };
             _btnBatchApply.Click += delegate { OnBatchApply(); };
-            _btnRestore.Click += delegate { OnRestore(); };
+            _btnRestoreAll.Click += delegate { OnRestore(); };
             _btnRefresh.Click += delegate { OnRefreshIcons(); };
-            _btnRestoreAppearance.Click += delegate { OnRestoreAppearance(); };
+            _btnRestoreName.Click += delegate { OnRestoreName(); };
+            _btnRestoreIcon.Click += delegate { OnRestoreIcon(); };
             _btnRestoreBrowse.Click += delegate { BrowseRestoreFolder(); };
             _btnRestoreToggle.Click += delegate
             {
@@ -1177,12 +1181,12 @@ namespace KDDDWJ
             }
         }
 
-        /// <summary>只还原图标和显示名：不清其它 desktop.ini 内容，也不动文件夹里的文件。</summary>
-        private void OnRestoreAppearance()
+        /// <summary>只把显示名恢复成真实文件夹名，图标不动。</summary>
+        private void OnRestoreName()
         {
             if (_restoreFolder == null) { SetStatus("请先在还原框里选择文件夹"); return; }
 
-            OpResult result = FolderCustomizer.RestoreAppearance(_restoreFolder);
+            OpResult result = FolderCustomizer.RestoreDisplayNameOnly(_restoreFolder);
             if (!result.Ok)
             {
                 SetError(result.Message);
@@ -1190,8 +1194,25 @@ namespace KDDDWJ
             }
 
             RefreshList();
-            SetStatus("已恢复默认图标和真实名称");
-            OfferRefreshIfNeeded("已还原图标和名称。", _restoreFolder);
+            SetStatus("已还原名字，图标没动");
+            OfferRefreshIfNeeded("已还原名字。", _restoreFolder);
+        }
+
+        /// <summary>只把图标恢复成默认，显示名不动。</summary>
+        private void OnRestoreIcon()
+        {
+            if (_restoreFolder == null) { SetStatus("请先在还原框里选择文件夹"); return; }
+
+            OpResult result = FolderCustomizer.RestoreIconOnly(_restoreFolder);
+            if (!result.Ok)
+            {
+                SetError(result.Message);
+                return;
+            }
+
+            RefreshList();
+            SetStatus("已还原图标，显示名没动");
+            OfferRefreshIfNeeded("已还原图标。", _restoreFolder);
         }
 
         /// <summary>U 盘（exFAT / FAT）的图标缓存很顽固，主动问一句要不要刷新。</summary>
@@ -1239,8 +1260,8 @@ namespace KDDDWJ
             }
 
             RefreshList();
-            SetStatus("已还原");
-            OfferRefreshIfNeeded("已还原。", _restoreFolder);
+            SetStatus("已全部还原");
+            OfferRefreshIfNeeded("已全部还原。", _restoreFolder);
         }
 
         /// <summary>重启资源管理器，让 Windows 重新读取文件夹图标（会关闭所有资源管理器窗口）。</summary>
@@ -1393,8 +1414,9 @@ namespace KDDDWJ
             _btnApply.Enabled = hasFolder;
             _btnPick.Enabled = true;
             _btnClear.Enabled = hasFolder;
-            _btnRestore.Enabled = hasRestoreFolder;
-            _btnRestoreAppearance.Enabled = hasRestoreFolder;
+            _btnRestoreAll.Enabled = hasRestoreFolder;
+            _btnRestoreName.Enabled = hasRestoreFolder;
+            _btnRestoreIcon.Enabled = hasRestoreFolder;
             _btnRestoreSelected.Enabled = _list.Items.Count > 0;
             _btnBatchApply.Enabled = hasFolder;
         }
