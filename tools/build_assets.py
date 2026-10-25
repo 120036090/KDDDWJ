@@ -1,4 +1,4 @@
-﻿"""生成瘦身后的资源：assets/app.ico（多尺寸，含调色板压缩）与 assets/background.jpg。
+"""生成瘦身后的资源：assets/app.ico（多尺寸，含调色板压缩）与 assets/background.jpg。
 
 用法：python tools\build_assets.py
 """
@@ -13,9 +13,10 @@ SOURCE_ICON = os.path.join(ASSETS, "icon.png")
 OUT_ICO = os.path.join(ASSETS, "app.ico")
 OUT_BG = os.path.join(ASSETS, "background.jpg")
 
-# 小尺寸用 RGBA（原样），大尺寸用量化调色板（保留逐项 alpha），体积小很多
-FULL_COLOR_SIZES = (16, 24, 32, 48)
-PALETTE_SIZES = (64, 128, 256)
+# 只保留常用尺寸：16/32/48 用 RGBA，256 用量化调色板。
+# 128 / 64 / 24 交给 Windows 从邻近尺寸缩放，exe 能省 20 多 KB。
+FULL_COLOR_SIZES = (16, 32, 48)
+PALETTE_SIZES = (256,)
 
 
 def png_bytes(image):
@@ -68,8 +69,9 @@ def build_icon():
 
 def build_background():
     source = Image.open(os.path.join(ASSETS, "background_src.jpg")).convert("RGB")
-    source.resize((1024, 576), Image.LANCZOS).save(
-        OUT_BG, "JPEG", quality=82, optimize=True, progressive=True
+    # 和默认窗口一样大，初始显示不缩放；窗口拉大时由 GDI+ 拉伸
+    source.resize((760, 478), Image.LANCZOS).save(
+        OUT_BG, "JPEG", quality=70, optimize=True, progressive=True
     )
     print(f"background.jpg: {os.path.getsize(OUT_BG)} bytes")
 
