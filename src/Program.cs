@@ -6,8 +6,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("给文件夹换图标和中文显示名，只改 desktop.ini，不改变真实路径与文件")]
 [assembly: AssemblyProduct("看得懂的文件")]
 [assembly: AssemblyCompany("KDDDWJ")]
-[assembly: AssemblyVersion("1.12.0.0")]
-[assembly: AssemblyFileVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.13.0.0")]
+[assembly: AssemblyFileVersion("1.13.0.0")]
 
 namespace KDDDWJ
 {
@@ -26,6 +26,20 @@ namespace KDDDWJ
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+
+            // 右键菜单里的「还原」：不打开主窗口，直接还原并弹一句结果
+            if (args != null && args.Length >= 2 && string.Equals(args[0], "--restore", StringComparison.OrdinalIgnoreCase))
+            {
+                string folder = args[1] == null ? null : args[1].Trim('"');
+                OpResult result = FolderCustomizer.Restore(folder);
+                MessageBox.Show(
+                    result.Message,
+                    result.Ok ? "还原完成" : "还原失败",
+                    MessageBoxButtons.OK,
+                    result.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+                return result.Ok ? 0 : 1;
+            }
+
             Application.ThreadException += delegate(object sender, System.Threading.ThreadExceptionEventArgs e)
             {
                 ShowFatal(e.Exception);

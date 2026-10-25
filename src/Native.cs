@@ -6,6 +6,7 @@ namespace KDDDWJ
 {
     internal static class Native
     {
+        public const int SHCNE_ASSOCCHANGED = 0x08000000;
         public const int SHCNE_UPDATEDIR = 0x00001000;
         public const int SHCNE_UPDATEITEM = 0x00002000;
 
@@ -14,6 +15,9 @@ namespace KDDDWJ
         public const uint SHCNF_FLUSHNOWAIT = 0x3000;
 
         private const int EM_SETCUEBANNER = 0x1501;
+
+        [DllImport("shell32.dll", EntryPoint = "SHChangeNotify")]
+        private static extern void SHChangeNotifyIdList(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
         [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
         private static extern void SHChangeNotifyPath(int eventId, uint flags, string item1, IntPtr item2);
@@ -31,6 +35,18 @@ namespace KDDDWJ
         }
 
         /// <summary>通知资源管理器刷新指定文件夹的外观（图标 / 显示名）。</summary>
+        /// <summary>安装 / 移除右键菜单后通知 Shell 重新读关联（只在设置里调用，不会每次应用都发）。</summary>
+        public static void NotifyAssociations()
+        {
+            try
+            {
+                SHChangeNotifyIdList(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch
+            {
+            }
+        }
+
         public static void NotifyFolder(string folder)
         {
             try

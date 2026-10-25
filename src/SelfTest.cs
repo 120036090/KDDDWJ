@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -77,6 +78,7 @@ namespace KDDDWJ
                 ScenarioAtNameRejected(work);
                 ScenarioBuiltInIcons(work);
                 ScenarioIconOnlyKeepsName(work);
+                ScenarioBatchCollect(work);
             }
             catch (Exception ex)
             {
@@ -496,6 +498,24 @@ namespace KDDDWJ
 
             FolderCustomizer.Restore(one);
             FolderCustomizer.Restore(two);
+        }
+
+        private static void ScenarioBatchCollect(string work)
+        {
+            Section("场景 10：批量应用的范围（直接子文件夹 / 递归）");
+
+            string root = Path.Combine(work, "BatchTree");
+            string a = Path.Combine(root, "A");
+            string b = Path.Combine(a, "B");
+            string c = Path.Combine(root, "C");
+            Directory.CreateDirectory(b);
+            Directory.CreateDirectory(c);
+
+            List<string> oneLevel = BatchApplyForm.CollectFolders(root, false, 100);
+            Check("非递归只列直接子文件夹", oneLevel.Count == 2, "数量=" + oneLevel.Count);
+
+            List<string> all = BatchApplyForm.CollectFolders(root, true, 100);
+            Check("递归能列到孙子文件夹", all.Count == 3, "数量=" + all.Count);
         }
 
         private static void Section(string title)
