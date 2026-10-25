@@ -25,6 +25,7 @@ namespace KDDDWJ
         private readonly Button _btnApply = new Button();
         private readonly Button _btnRestore = new Button();
         private readonly Button _btnRefresh = new Button();
+        private readonly Button _btnRestoreAppearance = new Button();
         private readonly Label _lblList = new Label();
         private readonly ListView _list = new ListView();
         private readonly Button _btnRestoreSelected = new Button();
@@ -147,14 +148,15 @@ namespace KDDDWJ
                 new HintBubble("把图片或程序拖到这个方框里", ArrowSide.Right),
                 new HintBubble("填想显示的中文名，留空就只改图标", ArrowSide.Right),
                 new HintBubble("点这里生效", ArrowSide.Right),
-                new HintBubble("图标没变就点它", ArrowSide.Left),
-                new HintBubble("还原：把它变回原来的样子", ArrowSide.Top),
-                new HintBubble("还原选中：只还原列表里选中的那个", ArrowSide.Right),
+                new HintBubble("图标没变就点它", ArrowSide.Top),
+                new HintBubble("还原：恢复原样", ArrowSide.Top),
+                new HintBubble("还原选中的那一个", ArrowSide.Right),
                 new HintBubble("再点一次收起", ArrowSide.Right),
                 new HintBubble("换个文件夹", ArrowSide.Bottom),
                 new HintBubble("打开看看", ArrowSide.Bottom),
                 new HintBubble("选图片 / 程序", ArrowSide.Top),
-                new HintBubble("去掉图标", ArrowSide.Top)
+                new HintBubble("去掉图标", ArrowSide.Top),
+                new HintBubble("清图标和名字", ArrowSide.Left)
             };
 
             foreach (HintBubble hint in _hints)
@@ -171,7 +173,7 @@ namespace KDDDWJ
             PositionHintOnLeft(_hints[1], _picIcon);
             PositionHintOnLeft(_hints[2], _txtName);
             PositionHintOnLeft(_hints[3], _btnApply);
-            PositionHintOnRight(_hints[4], _btnRefresh);
+            PositionHintBelow(_hints[4], _btnRefresh);
             PositionHintBelow(_hints[5], _btnRestore);
             PositionHintOnLeft(_hints[6], _btnRestoreSelected);
             PositionHintOnLeft(_hints[7], _btnHelp);
@@ -179,6 +181,7 @@ namespace KDDDWJ
             PositionHintAbove(_hints[9], _btnOpen);
             PositionHintBelow(_hints[10], _btnPick);
             PositionHintBelow(_hints[11], _btnClear);
+            PositionHintOnRight(_hints[12], _btnRestoreAppearance);
         }
 
         private void PositionHintOnLeft(HintBubble hint, Control target)
@@ -350,6 +353,10 @@ namespace KDDDWJ
             _btnRefresh.Text = "刷新图标";
             Controls.Add(_btnRefresh);
 
+            _btnRestoreAppearance.SetBounds(430, 240, 176, 34);
+            _btnRestoreAppearance.Text = "只还原图标和名字";
+            Controls.Add(_btnRestoreAppearance);
+
             _lblList.Text = "已应用的文件夹";
             _lblList.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
             _lblList.ForeColor = Color.FromArgb(23, 33, 45);
@@ -407,6 +414,7 @@ namespace KDDDWJ
             _btnApply.Click += delegate { OnApply(); };
             _btnRestore.Click += delegate { OnRestore(); };
             _btnRefresh.Click += delegate { OnRefreshIcons(); };
+            _btnRestoreAppearance.Click += delegate { OnRestoreAppearance(); };
             _btnRestoreSelected.Click += delegate { OnRestoreSelected(); };
             _btnHelp.Click += delegate { ToggleHelp(); };
             _list.DoubleClick += delegate { OnListDoubleClick(); };
@@ -759,19 +767,40 @@ namespace KDDDWJ
 
             RefreshList();
             SetStatus("已应用");
+            OfferRefreshIfNeeded("已应用。");
+        }
 
-            // U 盘（exFAT / FAT）的图标缓存很顽固，主动问一句要不要刷新
-            if (IsFatDrive(_folder))
+        /// <summary>只还原图标和显示名：不清其它 desktop.ini 内容，也不动文件夹里的文件。</summary>
+        private void OnRestoreAppearance()
+        {
+            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            OpResult result = FolderCustomizer.RestoreAppearance(_folder);
+            if (!result.Ok)
             {
-                DialogResult answer = MessageBox.Show(
-                    this,
-                    "已应用。\r\n\r\nU 盘（exFAT / FAT）上的图标缓存比较顽固，需要重启一次资源管理器才会显示。\r\n现在刷新吗？（会关闭所有文件夹窗口，几秒后自动恢复）",
-                    "刷新图标",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Question,
-                    MessageBoxDefaultButton.Button1);
-                if (answer == DialogResult.Yes) RestartExplorer();
+                SetError(result.Message);
+                return;
             }
+
+            SetFolder(_folder);
+            RefreshList();
+            SetStatus("已恢复默认图标和真实名称");
+            OfferRefreshIfNeeded("已还原图标和名称。");
+        }
+
+        /// <summary>U 盘（exFAT / FAT）的图标缓存很顽固，主动问一句要不要刷新。</summary>
+        private void OfferRefreshIfNeeded(string prefix)
+        {
+            if (!IsFatDrive(_folder)) return;
+
+            DialogResult answer = MessageBox.Show(
+                this,
+                prefix + "\r\n\r\nU 盘（exFAT / FAT）上的图标缓存比较顽固，需要重启一次资源管理器才会显示。\r\n现在刷新吗？（会关闭所有文件夹窗口，几秒后自动恢复）",
+                "刷新图标",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button1);
+            if (answer == DialogResult.Yes) RestartExplorer();
         }
 
         /// <summary>目标是否在 FAT / exFAT 盘上（这类盘的文件夹时间戳不随内容变化，最容易卡缓存）。</summary>

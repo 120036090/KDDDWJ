@@ -247,6 +247,81 @@ namespace KDDDWJ
             }
         }
 
+        /// <summary>只把图标恢复成默认、显示名恢复成真实文件夹名；desktop.ini 里的其它内容不动。</summary>
+        public static OpResult RestoreAppearance(string folderPath)
+        {
+            string folder = NormalizeFolder(folderPath);
+            if (folder == null) return OpResult.Fail("请先选择文件夹。");
+            if (!Directory.Exists(folder)) return OpResult.Fail("文件夹不存在：" + folder);
+
+            string iniFile = Path.Combine(folder, "desktop.ini");
+            FolderRecord record = FolderRecord.Load(folder);
+
+            try
+            {
+                if (File.Exists(iniFile))
+                {
+                    IniDocument document = IniDocument.Load(iniFile);
+                    document.Remove(ShellSection, "IconResource");
+                    document.Remove(ShellSection, "LocalizedResourceName");
+                    document.RemoveSectionIfEmpty(ShellSection);
+
+                    if (document.HasContent())
+                    {
+                        ClearReadOnly(iniFile);
+                        document.Save(iniFile);
+                        File.SetAttributes(iniFile, FileAttributes.Hidden | FileAttributes.System);
+                    }
+                    else
+                    {
+                        File.Delete(iniFile);
+                        if (record != null && record.FolderOriginalAttributes >= 0
+                            && (record.FolderOriginalAttributes & (int)FileAttributes.System) == 0)
+                        {
+                            int attributes = (int)File.GetAttributes(folder);
+                            File.SetAttributes(
+                                folder,
+                                (FileAttributes)((attributes & ~(int)FileAttributes.System) | (int)FileAttributes.Directory));
+                        }
+                    }
+                }
+
+                CleanupPortableIcons(folder, null);
+
+                if (record != null)
+                {
+                    string backupDir = FolderRecord.BackupDir(folder);
+                    try
+                    {
+                        if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true);
+                    }
+                    catch
+                    {
+                    }
+                    record.Delete();
+                }
+
+                try { Directory.SetLastWriteTime(folder, DateTime.Now); }
+                catch { }
+
+                Native.NotifyFolder(folder);
+                Audit("还原外观", folder, "已恢复默认图标和真实显示名");
+                return OpResult.Success("已恢复默认图标和真实名称。");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return OpResult.Fail("没有权限修改该文件夹。它可能被系统保护或位于只读位置。");
+            }
+            catch (IOException ex)
+            {
+                return OpResult.Fail("还原失败：" + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                return OpResult.Fail("还原失败：" + ex.Message);
+            }
+        }
+
         /// <summary>还原到应用前的状态：恢复备份的 desktop.ini（或删除本工具创建的），并清除本工具设置的文件夹属性。</summary>
         public static OpResult Restore(string folderPath)
         {

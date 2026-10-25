@@ -32,6 +32,13 @@ namespace KDDDWJ
                     return result.Ok ? 0 : 1;
                 }
 
+                if (string.Equals(args[0], "--appearance", StringComparison.OrdinalIgnoreCase))
+                {
+                    OpResult result = FolderCustomizer.RestoreAppearance(args[1]);
+                    Console.WriteLine((result.Ok ? "OK   " : "FAIL ") + result.Message);
+                    return result.Ok ? 0 : 1;
+                }
+
                 if (string.Equals(args[0], "--restore", StringComparison.OrdinalIgnoreCase))
                 {
                     OpResult result = FolderCustomizer.Restore(args[1]);
