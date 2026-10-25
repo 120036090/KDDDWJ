@@ -75,42 +75,33 @@ namespace KDDDWJ
             {
                 // 按文件内容判断，不依赖后缀：很多图片是从网上下载的，后缀五花八门
                 int iconType = DetectIconFileType(sourceFile);
-                if (iconType == 1)
+                if (iconType != 0)
                 {
-                    bool copied = false;
-                    try
+                    // 不直接复制源文件：很多 .ico 所有尺寸都用 PNG 压缩，
+                    // 资源管理器在大图标视图下不认这种帧，会退回默认文件夹图标。
+                    // 统一重新编码成“256 用 PNG、其余用 DIB”的标准格式。
+                    Bitmap best = WicImage.Load(sourceFile);   // WIC 能正确解 PNG 帧
+                    if (best == null)
                     {
-                        using (Icon test = new Icon(sourceFile))
+                        try
                         {
-                            // 只是为了确认文件是有效的图标
+                            using (Icon icon = new Icon(sourceFile, new Size(256, 256)))
+                            {
+                                best = icon.ToBitmap();
+                            }
                         }
-                        File.Copy(sourceFile, destination, true);
-                        copied = true;
+                        catch
+                        {
+                        }
                     }
-                    catch
+                    if (best == null)
                     {
+                        throw new InvalidOperationException("无法读取这个图标文件（可能已损坏）。");
                     }
 
-                    if (!copied)
+                    using (best)
                     {
-                        // PNG 压缩的 256 图标：System.Drawing 不认，用 WIC 解码后重新写
-                        using (Bitmap viaWic = WicImage.Load(sourceFile))
-                        {
-                            if (viaWic == null)
-                            {
-                                throw new InvalidOperationException("无法读取这个图标文件（可能是 PNG 压缩的 .ico）。");
-                            }
-                            IcoWriter.Write(viaWic, destination);
-                        }
-                    }
-                }
-                else if (iconType == 2)
-                {
-                    // .cur 光标：转成普通图标再写
-                    using (Icon icon = new Icon(sourceFile))
-                    using (Bitmap bitmap = icon.ToBitmap())
-                    {
-                        IcoWriter.Write(bitmap, destination);
+                        IcoWriter.Write(best, destination);
                     }
                 }
                 else
@@ -168,6 +159,12 @@ namespace KDDDWJ
                 // 图标 / 光标按内容识别，多尺寸时取最清晰的一帧
                 if (DetectIconFileType(file) != 0)
                 {
+                    // WIC 能正确解 PNG 压缩的 .ico；System.Drawing 会读出花屏
+                    using (Bitmap viaWic = WicImage.Load(file))
+                    {
+                        if (viaWic != null) return RenderThumb(viaWic, size);
+                    }
+
                     try
                     {
                         using (Icon icon = new Icon(file, new Size(size, size)))
@@ -188,12 +185,6 @@ namespace KDDDWJ
                     }
                     catch
                     {
-                    }
-
-                    // System.Drawing 读不了 PNG 压缩的 .ico，交给 WIC
-                    using (Bitmap viaWic = WicImage.Load(file))
-                    {
-                        if (viaWic != null) return RenderThumb(viaWic, size);
                     }
                     return null;
                 }
