@@ -26,6 +26,11 @@ namespace KDDDWJ
         private readonly Button _btnRestore = new Button();
         private readonly Button _btnRefresh = new Button();
         private readonly Button _btnRestoreAppearance = new Button();
+        private readonly GroupBox _gbRestore = new GroupBox();
+        private readonly Label _lblRestorePath = new Label();
+        private readonly TextBox _txtRestorePath = new TextBox();
+        private readonly Button _btnRestoreBrowse = new Button();
+        private string _restoreFolder;
         private readonly Label _lblList = new Label();
         private readonly ListView _list = new ListView();
         private readonly Button _btnRestoreSelected = new Button();
@@ -50,8 +55,8 @@ namespace KDDDWJ
             AutoScaleDimensions = new SizeF(96F, 96F);
             Text = "看得懂的文件";
             Font = new Font("Microsoft YaHei UI", 9F);
-            ClientSize = new Size(760, 492);
-            MinimumSize = new Size(776, 532);
+            ClientSize = new Size(760, 600);
+            MinimumSize = new Size(776, 640);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.White;
             DoubleBuffered = true;
@@ -345,30 +350,52 @@ namespace KDDDWJ
             _btnApply.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
             Controls.Add(_btnApply);
 
-            _btnRestore.SetBounds(152, 240, 120, 34);
-            _btnRestore.Text = "还原";
-            Controls.Add(_btnRestore);
-
-            _btnRefresh.SetBounds(284, 240, 130, 34);
+            _btnRefresh.SetBounds(152, 240, 130, 34);
             _btnRefresh.Text = "刷新图标";
             Controls.Add(_btnRefresh);
 
-            _btnRestoreAppearance.SetBounds(430, 240, 176, 34);
+            // 还原单独放在一个框里，用自己的路径框，可以直接拖文件夹进来
+            _gbRestore.SetBounds(20, 286, 720, 104);
+            _gbRestore.Text = "还原（只处理图标和显示名）";
+            _gbRestore.ForeColor = Color.FromArgb(55, 65, 81);
+            _gbRestore.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            Controls.Add(_gbRestore);
+
+            _lblRestorePath.Text = "要还原的文件夹：";
+            _lblRestorePath.SetBounds(12, 30, 110, 22);
+            _gbRestore.Controls.Add(_lblRestorePath);
+
+            _txtRestorePath.SetBounds(120, 28, 386, 26);
+            _txtRestorePath.ReadOnly = true;
+            _txtRestorePath.BackColor = Color.White;
+            _txtRestorePath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _gbRestore.Controls.Add(_txtRestorePath);
+
+            _btnRestoreBrowse.SetBounds(514, 26, 74, 26);
+            _btnRestoreBrowse.Text = "浏览…";
+            _btnRestoreBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _gbRestore.Controls.Add(_btnRestoreBrowse);
+
+            _btnRestore.SetBounds(12, 62, 120, 30);
+            _btnRestore.Text = "还原";
+            _gbRestore.Controls.Add(_btnRestore);
+
+            _btnRestoreAppearance.SetBounds(142, 62, 176, 30);
             _btnRestoreAppearance.Text = "只还原图标和名字";
-            Controls.Add(_btnRestoreAppearance);
+            _gbRestore.Controls.Add(_btnRestoreAppearance);
 
             _lblList.Text = "已应用的文件夹";
             _lblList.Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Bold);
             _lblList.ForeColor = Color.FromArgb(23, 33, 45);
-            _lblList.SetBounds(20, 288, 480, 22);
+            _lblList.SetBounds(20, 404, 480, 22);
             Controls.Add(_lblList);
 
-            _btnRestoreSelected.SetBounds(620, 286, 120, 26);
+            _btnRestoreSelected.SetBounds(620, 400, 120, 26);
             _btnRestoreSelected.Text = "还原选中";
             _btnRestoreSelected.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnRestoreSelected);
 
-            _list.SetBounds(20, 314, 720, 120);
+            _list.SetBounds(20, 428, 720, 120);
             _list.View = View.Details;
             _list.FullRowSelect = true;
             _list.MultiSelect = false;
@@ -380,7 +407,7 @@ namespace KDDDWJ
             _list.Columns.Add("时间", 116);
             Controls.Add(_list);
 
-            _status.SetBounds(20, 456, 720, 20);
+            _status.SetBounds(20, 566, 720, 20);
             _status.ForeColor = Color.FromArgb(55, 65, 81);
             _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             Controls.Add(_status);
@@ -415,6 +442,21 @@ namespace KDDDWJ
             _btnRestore.Click += delegate { OnRestore(); };
             _btnRefresh.Click += delegate { OnRefreshIcons(); };
             _btnRestoreAppearance.Click += delegate { OnRestoreAppearance(); };
+            _btnRestoreBrowse.Click += delegate { BrowseRestoreFolder(); };
+
+            _txtRestorePath.AllowDrop = true;
+            _txtRestorePath.DragEnter += delegate(object sender, DragEventArgs e)
+            {
+                e.Effect = DragDropEffects.None;
+                if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0 && Directory.Exists(files[0])) e.Effect = DragDropEffects.Copy;
+            };
+            _txtRestorePath.DragDrop += delegate(object sender, DragEventArgs e)
+            {
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0) SetRestoreFolder(files[0], true);
+            };
             _btnRestoreSelected.Click += delegate { OnRestoreSelected(); };
             _btnHelp.Click += delegate { ToggleHelp(); };
             _list.DoubleClick += delegate { OnListDoubleClick(); };
@@ -478,6 +520,29 @@ namespace KDDDWJ
             catch { }
         }
 
+        private void BrowseRestoreFolder()
+        {
+            using (FolderBrowserDialog dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "选择要还原的文件夹";
+                dialog.ShowNewFolderButton = false;
+                if (!string.IsNullOrEmpty(_restoreFolder)) dialog.SelectedPath = _restoreFolder;
+                if (dialog.ShowDialog(this) == DialogResult.OK) SetRestoreFolder(dialog.SelectedPath, true);
+            }
+        }
+
+        private void SetRestoreFolder(string path, bool announce)
+        {
+            string folder = FolderCustomizer.NormalizeFolder(path);
+            if (folder == null) { SetStatus("路径无效"); return; }
+            if (!Directory.Exists(folder)) { SetStatus("文件夹不存在"); return; }
+            if (FolderCustomizer.IsRootFolder(folder)) { SetStatus("不能选择磁盘根目录"); return; }
+
+            _restoreFolder = folder;
+            _txtRestorePath.Text = folder;
+            if (announce) SetStatus("已选择要还原的文件夹");
+        }
+
         private void BrowseFolder()
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
@@ -504,6 +569,8 @@ namespace KDDDWJ
             _iconResource = null;
             _iconCleared = false;
             SetPreview(null);
+
+            if (string.IsNullOrEmpty(_restoreFolder)) SetRestoreFolder(folder, false);
 
             FolderState state = FolderCustomizer.GetState(folder);
 
@@ -773,16 +840,15 @@ namespace KDDDWJ
         /// <summary>只还原图标和显示名：不清其它 desktop.ini 内容，也不动文件夹里的文件。</summary>
         private void OnRestoreAppearance()
         {
-            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+            if (_restoreFolder == null) { SetStatus("请先在还原框里选择文件夹"); return; }
 
-            OpResult result = FolderCustomizer.RestoreAppearance(_folder);
+            OpResult result = FolderCustomizer.RestoreAppearance(_restoreFolder);
             if (!result.Ok)
             {
                 SetError(result.Message);
                 return;
             }
 
-            SetFolder(_folder);
             RefreshList();
             SetStatus("已恢复默认图标和真实名称");
             OfferRefreshIfNeeded("已还原图标和名称。");
@@ -823,16 +889,15 @@ namespace KDDDWJ
 
         private void OnRestore()
         {
-            if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+            if (_restoreFolder == null) { SetStatus("请先在还原框里选择文件夹"); return; }
 
-            OpResult result = FolderCustomizer.Restore(_folder);
+            OpResult result = FolderCustomizer.Restore(_restoreFolder);
             if (!result.Ok)
             {
                 SetError(result.Message);
                 return;
             }
 
-            SetFolder(_folder);
             RefreshList();
             SetStatus("已还原");
         }
