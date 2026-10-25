@@ -340,22 +340,23 @@ namespace KDDDWJ
             _picIcon.SizeMode = PictureBoxSizeMode.Zoom;
             Controls.Add(_picIcon);
 
-            _lblIcon.SetBounds(80, 108, 408, 46);
+            _lblIcon.SetBounds(80, 108, 384, 46);
+            _lblIcon.AutoEllipsis = true;
             _lblIcon.ForeColor = Color.FromArgb(107, 114, 128);
             _lblIcon.Text = "未设置图标 · 可把图片或程序拖到这里";
             Controls.Add(_lblIcon);
 
-            _btnPick.SetBounds(496, 106, 76, 26);
+            _btnPick.SetBounds(472, 106, 84, 26);
             _btnPick.Text = "选择图标…";
             _btnPick.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnPick);
 
-            _btnBuiltIn.SetBounds(580, 106, 76, 26);
+            _btnBuiltIn.SetBounds(564, 106, 84, 26);
             _btnBuiltIn.Text = "常用图标…";
             _btnBuiltIn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnBuiltIn);
 
-            _btnClear.SetBounds(664, 106, 76, 26);
+            _btnClear.SetBounds(656, 106, 84, 26);
             _btnClear.Text = "清除";
             _btnClear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnClear);
@@ -577,7 +578,7 @@ namespace KDDDWJ
             Deactivate += delegate { if (_helpVisible) HideHints(); };
 
             ToolTip tip = new ToolTip();
-            tip.SetToolTip(_btnRefresh, "重启资源管理器，让已应用的图标立即生效（会关闭所有文件夹窗口）");
+            tip.SetToolTip(_btnRefresh, "重启资源管理器，让已应用的图标立即生效（会关闭所有文件夹窗口）\r\n还是不出来：把那个文件夹改个名，过一会儿再改回来");
             tip.SetToolTip(_btnPick, "可以选图片，也可以直接选 .exe / .dll 从中提取图标");
             tip.SetToolTip(_btnHelp, "点一下显示使用提示，再点一下收起");
 
@@ -702,6 +703,8 @@ namespace KDDDWJ
 
         private void PickIcon()
         {
+            if (_folder == null) { SetStatus("请先选择文件夹，再挑图标"); return; }
+
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
                 dialog.Title = "选择图标、图片或程序";
@@ -1388,7 +1391,7 @@ namespace KDDDWJ
             bool hasFolder = _folder != null;
             bool hasRestoreFolder = _restoreFolder != null;
             _btnApply.Enabled = hasFolder;
-            _btnPick.Enabled = hasFolder;
+            _btnPick.Enabled = true;
             _btnClear.Enabled = hasFolder;
             _btnRestore.Enabled = hasRestoreFolder;
             _btnRestoreAppearance.Enabled = hasRestoreFolder;
