@@ -181,7 +181,6 @@ namespace KDDDWJ
         {
             if (_hints == null) return;
             _hints[5].FadeOut();
-            _hints[6].FadeOut();
             _hints[11].FadeOut();
         }
 
@@ -272,7 +271,8 @@ namespace KDDDWJ
                 EnsureHints();
                 PositionHints();
                 foreach (HintBubble hint in _hints) hint.FadeIn();
-                if (!_restoreExpanded) HideRestoreHints();
+                if (_restoreExpanded) _hints[6].FadeOut();
+                else HideRestoreHints();
 
                 _hintTimer.Start();
 
@@ -379,27 +379,27 @@ namespace KDDDWJ
             Controls.Add(_btnBatchApply);
 
             // 还原单独放在一个框里，用自己的路径框，可以直接拖文件夹进来
-            _gbRestore.SetBounds(20, 260, 720, 50);
+            _gbRestore.SetBounds(20, 260, 720, 54);
             _gbRestore.Text = "还原（也可以把文件夹拖进来）";
             _gbRestore.ForeColor = Color.FromArgb(55, 65, 81);
             _gbRestore.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_gbRestore);
 
 
-            _txtRestorePath.SetBounds(12, 12, 300, 24);
+            _txtRestorePath.SetBounds(12, 20, 300, 24);
             _txtRestorePath.ReadOnly = true;
             _txtRestorePath.BackColor = Color.White;
             _gbRestore.Controls.Add(_txtRestorePath);
 
-            _btnRestoreBrowse.SetBounds(318, 10, 58, 26);
+            _btnRestoreBrowse.SetBounds(318, 18, 58, 26);
             _btnRestoreBrowse.Text = "浏览…";
             _gbRestore.Controls.Add(_btnRestoreBrowse);
 
-            _btnRestore.SetBounds(384, 10, 64, 26);
+            _btnRestore.SetBounds(384, 18, 64, 26);
             _btnRestore.Text = "还原";
             _gbRestore.Controls.Add(_btnRestore);
 
-            _btnRestoreAppearance.SetBounds(454, 10, 150, 26);
+            _btnRestoreAppearance.SetBounds(454, 18, 150, 26);
             _btnRestoreAppearance.Text = "只还原图标和名字";
             _gbRestore.Controls.Add(_btnRestoreAppearance);
 
@@ -449,13 +449,14 @@ namespace KDDDWJ
 
             // 还原框里的按钮统一从右边往左排，窗口拉宽时不会和路径框挤在一起
             int width = Math.Max(320, ClientSize.Width - 40);
-            _gbRestore.SetBounds(20, 260, width, 50);
+            _gbRestore.SetBounds(20, 260, width, 54);
 
+            // 控件往下让出 GroupBox 标题的位置，别压住“还原（也可以把文件夹拖进来）”
             int right = width - 12;
-            _btnRestoreAppearance.SetBounds(right - 150, 10, 150, 26);
-            _btnRestore.SetBounds(right - 150 - 8 - 64, 10, 64, 26);
-            _btnRestoreBrowse.SetBounds(right - 150 - 8 - 64 - 8 - 58, 10, 58, 26);
-            _txtRestorePath.SetBounds(12, 12, Math.Max(60, _btnRestoreBrowse.Left - 20), 24);
+            _btnRestoreAppearance.SetBounds(right - 150, 18, 150, 26);
+            _btnRestore.SetBounds(right - 150 - 8 - 64, 18, 64, 26);
+            _btnRestoreBrowse.SetBounds(right - 150 - 8 - 64 - 8 - 58, 18, 58, 26);
+            _txtRestorePath.SetBounds(12, 20, Math.Max(60, _btnRestoreBrowse.Left - 20), 24);
 
             int headerY = (_restoreExpanded ? _gbRestore.Bottom : _btnRestoreToggle.Bottom) + 6;
             _btnRestoreSelected.SetBounds(ClientSize.Width - 20 - 120, headerY - 4, 120, 26);
@@ -503,7 +504,16 @@ namespace KDDDWJ
                 ApplyLayout();
                 if (_helpVisible)
                 {
-                    if (_restoreExpanded) PositionHints(); else HideRestoreHints();
+                    if (_restoreExpanded)
+                    {
+                        PositionHints();
+                        _hints[6].FadeOut();
+                    }
+                    else
+                    {
+                        _hints[6].FadeIn();
+                        HideRestoreHints();
+                    }
                 }
             };
 
