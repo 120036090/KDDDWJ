@@ -16,7 +16,6 @@ namespace KDDDWJ
 
         private readonly TextBox _txtPath = new TextBox();
         private readonly Button _btnBrowse = new Button();
-        private readonly Button _btnOpen = new Button();
         private readonly PictureBox _picIcon = new PictureBox();
         private readonly Label _lblIcon = new Label();
         private readonly Button _btnPick = new Button();
@@ -160,7 +159,6 @@ namespace KDDDWJ
                 new HintBubble("还原选中的那一个", ArrowSide.Right),
                 new HintBubble("再点一次收起", ArrowSide.Right),
                 new HintBubble("换个文件夹", ArrowSide.Bottom),
-                new HintBubble("打开看看", ArrowSide.Bottom),
                 new HintBubble("选图片 / 程序", ArrowSide.Top),
                 new HintBubble("去掉图标", ArrowSide.Top),
                 new HintBubble("清图标和名字", ArrowSide.Left)
@@ -177,7 +175,7 @@ namespace KDDDWJ
             if (_hints == null) return;
             _hints[5].FadeOut();
             _hints[6].FadeOut();
-            _hints[12].FadeOut();
+            _hints[11].FadeOut();
         }
 
         private void PositionHints()
@@ -193,10 +191,9 @@ namespace KDDDWJ
             PositionHintOnLeft(_hints[6], _btnRestoreSelected);
             PositionHintOnLeft(_hints[7], _btnHelp);
             PositionHintAbove(_hints[8], _btnBrowse);
-            PositionHintAbove(_hints[9], _btnOpen);
-            PositionHintBelow(_hints[10], _btnPick);
-            PositionHintBelow(_hints[11], _btnClear);
-            PositionHintOnRight(_hints[12], _btnRestoreAppearance);
+            PositionHintBelow(_hints[9], _btnPick);
+            PositionHintBelow(_hints[10], _btnClear);
+            PositionHintOnRight(_hints[11], _btnRestoreAppearance);
         }
 
         private void PositionHintOnLeft(HintBubble hint, Control target)
@@ -314,21 +311,16 @@ namespace KDDDWJ
 
 
 
-            _txtPath.SetBounds(20, 70, 552, 26);
+            _txtPath.SetBounds(20, 70, 620, 26);
             _txtPath.ReadOnly = true;
             _txtPath.BackColor = Color.White;
             _txtPath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_txtPath);
 
-            _btnBrowse.SetBounds(580, 70, 80, 26);
+            _btnBrowse.SetBounds(652, 70, 88, 26);
             _btnBrowse.Text = "浏览…";
             _btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             Controls.Add(_btnBrowse);
-
-            _btnOpen.SetBounds(668, 70, 72, 26);
-            _btnOpen.Text = "打开";
-            _btnOpen.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            Controls.Add(_btnOpen);
 
             _picIcon.SetBounds(20, 106, 52, 52);
             _picIcon.BackColor = Color.FromArgb(249, 250, 251);
@@ -467,7 +459,6 @@ namespace KDDDWJ
         private void WireEvents()
         {
             _btnBrowse.Click += delegate { BrowseFolder(); };
-            _btnOpen.Click += delegate { OpenFolder(_folder); };
             _btnPick.Click += delegate { PickIcon(); };
             _btnClear.Click += delegate { ClearIcon(); };
             _btnApply.Click += delegate { OnApply(); };
@@ -1056,7 +1047,6 @@ namespace KDDDWJ
             _btnRestore.Enabled = hasFolder;
             _btnPick.Enabled = hasFolder;
             _btnClear.Enabled = hasFolder;
-            _btnOpen.Enabled = hasFolder;
             _btnRestoreSelected.Enabled = _list.Items.Count > 0;
         }
 
