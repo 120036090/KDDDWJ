@@ -31,6 +31,8 @@ namespace KDDDWJ
         private readonly TextBox _txtRestorePath = new TextBox();
         private readonly Button _btnRestoreBrowse = new Button();
         private string _restoreFolder;
+        private readonly Button _btnRestoreToggle = new Button();
+        private bool _restoreExpanded;
         private readonly Label _lblList = new Label();
         private readonly ListView _list = new ListView();
         private readonly Button _btnRestoreSelected = new Button();
@@ -170,6 +172,14 @@ namespace KDDDWJ
             }
         }
 
+        private void HideRestoreHints()
+        {
+            if (_hints == null) return;
+            _hints[5].FadeOut();
+            _hints[6].FadeOut();
+            _hints[12].FadeOut();
+        }
+
         private void PositionHints()
         {
             if (_hints == null) return;
@@ -258,6 +268,7 @@ namespace KDDDWJ
                 EnsureHints();
                 PositionHints();
                 foreach (HintBubble hint in _hints) hint.FadeIn();
+                if (!_restoreExpanded) HideRestoreHints();
 
                 _hintTimer.Start();
 
@@ -409,8 +420,32 @@ namespace KDDDWJ
             _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             Controls.Add(_status);
 
+            _btnRestoreToggle.SetBounds(20, 236, 96, 22);
+            _btnRestoreToggle.Text = "▶ 还原";
+            _btnRestoreToggle.Font = new Font("Microsoft YaHei UI", 9F);
+            Controls.Add(_btnRestoreToggle);
+
             ResumeLayout(false);
             PerformLayout();
+            ApplyLayout();
+        }
+
+        /// <summary>还原区折叠/展开时重排下方控件；窗口缩放时也走这里。</summary>
+        private void ApplyLayout()
+        {
+            _gbRestore.Visible = _restoreExpanded;
+            _btnRestoreToggle.Text = _restoreExpanded ? "▼ 还原" : "▶ 还原";
+
+            int headerY = _restoreExpanded ? 332 : 264;
+            _lblList.SetBounds(20, headerY, 480, 22);
+            _btnRestoreSelected.SetBounds(ClientSize.Width - 140, headerY - 4, 120, 26);
+
+            int listTop = headerY + 24;
+            int listHeight = ClientSize.Height - listTop - 32;
+            if (listHeight < 60) listHeight = 60;
+            _list.SetBounds(20, listTop, ClientSize.Width - 40, listHeight);
+            _status.SetBounds(20, ClientSize.Height - 24, ClientSize.Width - 40, 20);
+
             AdjustListColumns();
         }
 
@@ -440,6 +475,15 @@ namespace KDDDWJ
             _btnRefresh.Click += delegate { OnRefreshIcons(); };
             _btnRestoreAppearance.Click += delegate { OnRestoreAppearance(); };
             _btnRestoreBrowse.Click += delegate { BrowseRestoreFolder(); };
+            _btnRestoreToggle.Click += delegate
+            {
+                _restoreExpanded = !_restoreExpanded;
+                ApplyLayout();
+                if (_helpVisible)
+                {
+                    if (_restoreExpanded) PositionHints(); else HideRestoreHints();
+                }
+            };
 
             _txtRestorePath.AllowDrop = true;
             _txtRestorePath.DragEnter += delegate(object sender, DragEventArgs e)
@@ -457,7 +501,7 @@ namespace KDDDWJ
             _btnRestoreSelected.Click += delegate { OnRestoreSelected(); };
             _btnHelp.Click += delegate { ToggleHelp(); };
             _list.DoubleClick += delegate { OnListDoubleClick(); };
-            Resize += delegate { AdjustListColumns(); };
+            Resize += delegate { ApplyLayout(); };
             HookIconDrop();
 
             DragEnter += delegate(object sender, DragEventArgs e)
