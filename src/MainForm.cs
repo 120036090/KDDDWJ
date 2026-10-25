@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -359,29 +359,27 @@ namespace KDDDWJ
             Controls.Add(_btnRefresh);
 
             // 还原单独放在一个框里，用自己的路径框，可以直接拖文件夹进来
-            _gbRestore.SetBounds(20, 242, 720, 58);
+            _gbRestore.SetBounds(20, 260, 720, 50);
             _gbRestore.Text = "还原（也可以把文件夹拖进来）";
             _gbRestore.ForeColor = Color.FromArgb(55, 65, 81);
             _gbRestore.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_gbRestore);
 
 
-            _txtRestorePath.SetBounds(12, 22, 300, 24);
+            _txtRestorePath.SetBounds(12, 12, 300, 24);
             _txtRestorePath.ReadOnly = true;
             _txtRestorePath.BackColor = Color.White;
-            _txtRestorePath.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _gbRestore.Controls.Add(_txtRestorePath);
 
-            _btnRestoreBrowse.SetBounds(318, 20, 58, 24);
+            _btnRestoreBrowse.SetBounds(318, 10, 58, 26);
             _btnRestoreBrowse.Text = "浏览…";
-            _btnRestoreBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _gbRestore.Controls.Add(_btnRestoreBrowse);
 
-            _btnRestore.SetBounds(384, 20, 64, 26);
+            _btnRestore.SetBounds(384, 10, 64, 26);
             _btnRestore.Text = "还原";
             _gbRestore.Controls.Add(_btnRestore);
 
-            _btnRestoreAppearance.SetBounds(454, 20, 150, 26);
+            _btnRestoreAppearance.SetBounds(454, 10, 150, 26);
             _btnRestoreAppearance.Text = "只还原图标和名字";
             _gbRestore.Controls.Add(_btnRestoreAppearance);
 
@@ -429,9 +427,19 @@ namespace KDDDWJ
             _gbRestore.Visible = _restoreExpanded;
             _btnRestoreToggle.Text = _restoreExpanded ? "▼ 还原" : "▶ 还原";
 
-            int headerY = _restoreExpanded ? 332 : 264;
-            _lblList.SetBounds(20, headerY, 480, 22);
-            _btnRestoreSelected.SetBounds(ClientSize.Width - 140, headerY - 4, 120, 26);
+            // 还原框里的按钮统一从右边往左排，窗口拉宽时不会和路径框挤在一起
+            int width = Math.Max(320, ClientSize.Width - 40);
+            _gbRestore.SetBounds(20, 260, width, 50);
+
+            int right = width - 12;
+            _btnRestoreAppearance.SetBounds(right - 150, 10, 150, 26);
+            _btnRestore.SetBounds(right - 150 - 8 - 64, 10, 64, 26);
+            _btnRestoreBrowse.SetBounds(right - 150 - 8 - 64 - 8 - 58, 10, 58, 26);
+            _txtRestorePath.SetBounds(12, 12, Math.Max(60, _btnRestoreBrowse.Left - 20), 24);
+
+            int headerY = (_restoreExpanded ? _gbRestore.Bottom : _btnRestoreToggle.Bottom) + 6;
+            _btnRestoreSelected.SetBounds(ClientSize.Width - 20 - 120, headerY - 4, 120, 26);
+            _lblList.SetBounds(20, headerY, Math.Max(120, ClientSize.Width - 20 - 120 - 28), 22);
 
             int listTop = headerY + 24;
             int listHeight = ClientSize.Height - listTop - 32;
@@ -570,9 +578,11 @@ namespace KDDDWJ
             if (folder == null) { SetStatus("路径无效"); return; }
             if (!Directory.Exists(folder)) { SetStatus("文件夹不存在"); return; }
             if (FolderCustomizer.IsRootFolder(folder)) { SetStatus("不能选择磁盘根目录"); return; }
+            if (folder.Length >= 260) { SetStatus("路径太长（超过 260 个字符），资源管理器本身也打不开，程序无法处理"); return; }
 
             _restoreFolder = folder;
             _txtRestorePath.Text = folder;
+            UpdateButtons();
             if (announce) SetStatus("已选择要还原的文件夹");
         }
 
@@ -593,6 +603,7 @@ namespace KDDDWJ
             if (folder == null) { SetStatus("路径无效"); return; }
             if (!Directory.Exists(folder)) { SetStatus("文件夹不存在"); return; }
             if (FolderCustomizer.IsRootFolder(folder)) { SetStatus("不能选择磁盘根目录"); return; }
+            if (folder.Length >= 260) { SetStatus("路径太长（超过 260 个字符），资源管理器本身也打不开，程序无法处理"); return; }
 
             _folder = folder;
             _txtPath.Text = folder;
@@ -607,6 +618,9 @@ namespace KDDDWJ
 
             FolderState state = FolderCustomizer.GetState(folder);
 
+            // 图标资源必须一直记着：只改名字再点“应用”时，要靠它保住原来的图标
+            _iconResource = state.IconResource;
+
             if (!string.IsNullOrEmpty(state.StoredIconPath) && File.Exists(state.StoredIconPath))
             {
                 _storedIconPath = state.StoredIconPath;
@@ -615,7 +629,6 @@ namespace KDDDWJ
             }
             else if (!string.IsNullOrEmpty(state.IconResource))
             {
-                _iconResource = state.IconResource;
                 string file = FolderCustomizer.IconResourceToFile(state.IconResource, folder);
                 if (file != null && File.Exists(file))
                 {
@@ -809,6 +822,12 @@ namespace KDDDWJ
                         {
                             LoadIconFile(_imagePicker.SelectedFile);
                         }
+
+                        // 双击即用：选好就直接写进文件夹，不用再回主窗口点一次“应用”
+                        if (_iconSourceFile != null)
+                        {
+                            OnApply();
+                        }
                     }
                 };
                 _imagePicker.FormClosed += delegate { _imagePicker = null; };
@@ -947,7 +966,7 @@ namespace KDDDWJ
 
             RefreshList();
             SetStatus("已应用");
-            OfferRefreshIfNeeded("已应用。");
+            OfferRefreshIfNeeded("已应用。", _folder);
         }
 
         /// <summary>只还原图标和显示名：不清其它 desktop.ini 内容，也不动文件夹里的文件。</summary>
@@ -964,13 +983,13 @@ namespace KDDDWJ
 
             RefreshList();
             SetStatus("已恢复默认图标和真实名称");
-            OfferRefreshIfNeeded("已还原图标和名称。");
+            OfferRefreshIfNeeded("已还原图标和名称。", _restoreFolder);
         }
 
         /// <summary>U 盘（exFAT / FAT）的图标缓存很顽固，主动问一句要不要刷新。</summary>
-        private void OfferRefreshIfNeeded(string prefix)
+        private void OfferRefreshIfNeeded(string prefix, string folder)
         {
-            if (!IsFatDrive(_folder)) return;
+            if (!IsFatDrive(folder)) return;
 
             DialogResult answer = MessageBox.Show(
                 this,
@@ -1013,6 +1032,7 @@ namespace KDDDWJ
 
             RefreshList();
             SetStatus("已还原");
+            OfferRefreshIfNeeded("已还原。", _restoreFolder);
         }
 
         /// <summary>重启资源管理器，让 Windows 重新读取文件夹图标（会关闭所有资源管理器窗口）。</summary>
@@ -1038,10 +1058,18 @@ namespace KDDDWJ
             {
                 Native.NotifyFolder(_folder);
 
+                int found = 0;
+                int killed = 0;
                 foreach (Process explorer in Process.GetProcessesByName("explorer"))
                 {
-                    try { explorer.Kill(); }
+                    found++;
+                    try { explorer.Kill(); killed++; }
                     catch { }
+                }
+                if (found > 0 && killed == 0)
+                {
+                    SetError("刷新失败：没有权限结束资源管理器进程，可以试试以管理员身份运行");
+                    return;
                 }
 
                 bool restarted = false;
@@ -1124,10 +1152,12 @@ namespace KDDDWJ
         private void UpdateButtons()
         {
             bool hasFolder = _folder != null;
+            bool hasRestoreFolder = _restoreFolder != null;
             _btnApply.Enabled = hasFolder;
-            _btnRestore.Enabled = hasFolder;
             _btnPick.Enabled = hasFolder;
             _btnClear.Enabled = hasFolder;
+            _btnRestore.Enabled = hasRestoreFolder;
+            _btnRestoreAppearance.Enabled = hasRestoreFolder;
             _btnRestoreSelected.Enabled = _list.Items.Count > 0;
         }
 
@@ -1150,11 +1180,5 @@ namespace KDDDWJ
             _status.Text = text;
         }
 
-        private static void OpenFolder(string folder)
-        {
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
-            try { Process.Start("explorer.exe", "\"" + folder + "\""); }
-            catch { }
-        }
     }
 }

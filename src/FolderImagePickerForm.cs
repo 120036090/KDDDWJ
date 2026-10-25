@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -119,6 +119,7 @@ namespace KDDDWJ
         public void LoadFolder(string folder)
         {
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            folder = FolderCustomizer.NormalizeFolder(folder) ?? folder;
 
             List<Candidate> cached;
             if (_scanned.TryGetValue(folder, out cached) && AllExist(cached))
@@ -150,6 +151,16 @@ namespace KDDDWJ
             base.OnFormClosed(e);
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _closed = true;
+                _images.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         private void ApplyLayout()
         {
             int top = _progress.Visible ? 58 : 36;
@@ -162,33 +173,68 @@ namespace KDDDWJ
         private void Scan(string folder, int generation)
         {
             List<Candidate> found = new List<Candidate>();
-            try
+            Stack<string> pending = new Stack<string>();
+            pending.Push(folder);
+
+            // 自己压栈遍历：某一个子目录没权限就跳过，不会把整个扫描中断
+            while (pending.Count > 0)
             {
-                foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                if (_closed || generation != _generation) return;
+                if (found.Count >= MaxItems) break;
+
+                string dir = pending.Pop();
+
+                string[] files = null;
+                try { files = Directory.GetFiles(dir); }
+                catch { }
+
+                if (files != null)
                 {
-                    if (_closed || generation != _generation) return;
-                    if (found.Count >= MaxItems) break;
-
-                    if (IsImageFile(file))
+                    foreach (string file in files)
                     {
-                        found.Add(new Candidate(file, -1));
-                        continue;
-                    }
+                        if (_closed || generation != _generation) return;
+                        if (found.Count >= MaxItems) break;
 
-                    if (!IconExtractor.CanExtract(file)) continue;
+                        if (IsImageFile(file))
+                        {
+                            found.Add(new Candidate(file, -1));
+                            continue;
+                        }
 
-                    int count;
-                    try { count = IconExtractor.CountIcons(file); }
-                    catch { continue; }
-                    if (count > MaxIconsPerFile) count = MaxIconsPerFile;
-                    for (int i = 0; i < count && found.Count < MaxItems; i++)
-                    {
-                        found.Add(new Candidate(file, i));
+                        if (!IconExtractor.CanExtract(file)) continue;
+
+                        int count;
+                        try { count = IconExtractor.CountIcons(file); }
+                        catch { continue; }
+                        if (count > MaxIconsPerFile) count = MaxIconsPerFile;
+                        for (int i = 0; i < count && found.Count < MaxItems; i++)
+                        {
+                            found.Add(new Candidate(file, i));
+                        }
                     }
                 }
-            }
-            catch
-            {
+
+                if (found.Count >= MaxItems) break;
+
+                string[] subDirs = null;
+                try { subDirs = Directory.GetDirectories(dir); }
+                catch { }
+                if (subDirs == null) continue;
+
+                foreach (string sub in subDirs)
+                {
+                    try
+                    {
+                        // 不跟随 junction / 符号链接，避免绕圈扫全盘
+                        FileAttributes attributes = File.GetAttributes(sub);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    pending.Push(sub);
+                }
             }
 
             if (_closed || generation != _generation) return;
@@ -253,10 +299,13 @@ namespace KDDDWJ
 
         private void UpdateStatus()
         {
+            if (_progress.Visible)
+            {
+                _lblStatus.Text = "扫描中…";
+                return;
+            }
             int count = _list.Items.Count;
-            if (count > 0) _lblStatus.Text = "找到 " + count + " 张图";
-            else if (!_progress.Visible) _lblStatus.Text = "没找到能用的图片";
-            else _lblStatus.Text = "扫描中…";
+            _lblStatus.Text = count > 0 ? "找到 " + count + " 张图" : "没找到能用的图片";
         }
 
         private void UseSelected()

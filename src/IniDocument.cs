@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -49,6 +49,11 @@ namespace KDDDWJ
                 encoding = new UTF8Encoding(false);
                 offset = 3;
             }
+            else if (LooksLikeUtf16Le(bytes))
+            {
+                encoding = new UnicodeEncoding(false, false);
+                document.WasUnicode = true;
+            }
             else
             {
                 encoding = LooksLikeUtf8(bytes) ? new UTF8Encoding(false) : Encoding.Default;
@@ -64,6 +69,24 @@ namespace KDDDWJ
                 document._lines.Add(parts[i]);
             }
             return document;
+        }
+
+        /// <summary>没有 BOM 的 UTF-16LE（少数工具会这么写 desktop.ini）：ASCII 字符的高字节是 0。</summary>
+        private static bool LooksLikeUtf16Le(byte[] bytes)
+        {
+            int length = Math.Min(bytes.Length, 512);
+            length -= length & 1;
+            if (length < 8) return false;
+
+            int pairs = length / 2;
+            int zerosOnOdd = 0;
+            int zerosOnEven = 0;
+            for (int i = 0; i < length; i += 2)
+            {
+                if (bytes[i] == 0) zerosOnEven++;
+                if (bytes[i + 1] == 0) zerosOnOdd++;
+            }
+            return zerosOnOdd > pairs / 4 && zerosOnEven < pairs / 8;
         }
 
         private static bool LooksLikeUtf8(byte[] bytes)

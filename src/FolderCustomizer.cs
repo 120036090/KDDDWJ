@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 
@@ -145,16 +145,24 @@ namespace KDDDWJ
             displayName = CleanText(displayName, 100);
             iconResource = string.IsNullOrEmpty(iconResource) ? null : iconResource.Trim();
 
+            if (!string.IsNullOrEmpty(displayName) && displayName.StartsWith("@", StringComparison.Ordinal))
+            {
+                return OpResult.Fail("显示名称不能以 @ 开头：Windows 会把它当成资源引用，名字不会显示出来。");
+            }
+
             if (string.IsNullOrEmpty(iconResource) && string.IsNullOrEmpty(displayName))
             {
                 return OpResult.Fail("图标和显示名称都为空，没有可写入的内容。");
             }
 
             string iniFile = Path.Combine(folder, "desktop.ini");
+            FolderRecord record = FolderRecord.Load(folder);
+            bool isNewRecord = record == null;
+            FolderRecord previousRecord = isNewRecord ? null : CloneRecord(record);
+            string oldIcon = isNewRecord ? null : record.IconStoredPath;
+
             try
             {
-                FolderRecord record = FolderRecord.Load(folder);
-                bool isNewRecord = record == null;
                 if (isNewRecord)
                 {
                     record = new FolderRecord();
@@ -173,15 +181,43 @@ namespace KDDDWJ
                     }
                 }
 
-                IniDocument document = IniDocument.Load(iniFile);
-                if (!string.IsNullOrEmpty(iconResource)) document.Set(ShellSection, "IconResource", iconResource);
-                else document.Remove(ShellSection, "IconResource");
-                if (!string.IsNullOrEmpty(displayName)) document.Set(ShellSection, "LocalizedResourceName", displayName);
-                else document.Remove(ShellSection, "LocalizedResourceName");
+                record.IconStoredPath = StoredIconFromResource(iconResource, folder);
+                record.DisplayName = displayName;
+                record.AppliedAt = DateTime.Now;
 
-                ClearReadOnly(iniFile);
-                document.Save(iniFile);
-                File.SetAttributes(iniFile, FileAttributes.Hidden | FileAttributes.System);
+                // 记录先落盘：数据目录写不进去（U 盘只读、目录被占用）时，
+                // 目标文件夹一个字节都不动，也不会出现“改了却还原不回来”的半成品。
+                try
+                {
+                    record.Save();
+                }
+                catch (Exception ex)
+                {
+                    if (isNewRecord)
+                    {
+                        try { Directory.Delete(FolderRecord.BackupDir(folder), true); } catch { }
+                    }
+                    return OpResult.Fail("无法写入数据目录（" + SafeDataDir() + "）：" + ex.Message);
+                }
+
+                try
+                {
+                    IniDocument document = IniDocument.Load(iniFile);
+                    if (!string.IsNullOrEmpty(iconResource)) document.Set(ShellSection, "IconResource", iconResource);
+                    else document.Remove(ShellSection, "IconResource");
+                    if (!string.IsNullOrEmpty(displayName)) document.Set(ShellSection, "LocalizedResourceName", displayName);
+                    else document.Remove(ShellSection, "LocalizedResourceName");
+
+                    ClearReadOnly(iniFile);
+                    document.Save(iniFile);
+                    File.SetAttributes(iniFile, FileAttributes.Hidden | FileAttributes.System);
+                }
+                catch (Exception ex)
+                {
+                    // 写 desktop.ini 失败：把文件夹恢复成应用前的样子，再报真正的原因
+                    RollbackApply(folder, iniFile, record, isNewRecord, previousRecord);
+                    return OpResult.Fail(DescribeWriteError(ex));
+                }
 
                 // exFAT / FAT 磁盘上，往文件夹里写文件不会更新文件夹自身的“修改时间”；
                 // 而资源管理器是按「路径 + 修改时间」缓存文件夹图标的，时间不变就一直用旧图标。
@@ -206,12 +242,6 @@ namespace KDDDWJ
                     }
                 }
 
-                string oldIcon = record.IconStoredPath;
-                record.IconStoredPath = StoredIconFromResource(iconResource, folder);
-                record.DisplayName = displayName;
-                record.AppliedAt = DateTime.Now;
-                record.Save();
-
                 if (!string.IsNullOrEmpty(oldIcon)
                     && !string.Equals(oldIcon, record.IconStoredPath, StringComparison.OrdinalIgnoreCase)
                     && (IsInsideIconsDir(oldIcon) || IsPortableIconFile(folder, oldIcon)))
@@ -235,16 +265,103 @@ namespace KDDDWJ
             }
             catch (UnauthorizedAccessException)
             {
+                RollbackApply(folder, iniFile, record, isNewRecord, previousRecord);
                 return OpResult.Fail("没有权限修改该文件夹。它可能被系统保护或位于只读位置，可尝试以管理员身份运行本程序。");
             }
             catch (IOException ex)
             {
+                RollbackApply(folder, iniFile, record, isNewRecord, previousRecord);
                 return OpResult.Fail("写入失败：" + ex.Message);
             }
             catch (Exception ex)
             {
+                RollbackApply(folder, iniFile, record, isNewRecord, previousRecord);
                 return OpResult.Fail("操作失败：" + ex.Message);
             }
+        }
+
+        private static FolderRecord CloneRecord(FolderRecord source)
+        {
+            FolderRecord copy = new FolderRecord();
+            copy.Folder = source.Folder;
+            copy.IconStoredPath = source.IconStoredPath;
+            copy.DisplayName = source.DisplayName;
+            copy.IniExisted = source.IniExisted;
+            copy.FolderOriginalAttributes = source.FolderOriginalAttributes;
+            copy.IniOriginalAttributes = source.IniOriginalAttributes;
+            copy.BackupIniPath = source.BackupIniPath;
+            copy.AppliedAt = source.AppliedAt;
+            return copy;
+        }
+
+        /// <summary>应用中途失败时尽量把文件夹、desktop.ini 和记录恢复成操作前的样子。</summary>
+        private static void RollbackApply(string folder, string iniFile, FolderRecord record, bool isNewRecord, FolderRecord previousRecord)
+        {
+            try
+            {
+                if (record != null && record.IniExisted
+                    && !string.IsNullOrEmpty(record.BackupIniPath) && File.Exists(record.BackupIniPath))
+                {
+                    ClearReadOnly(iniFile);
+                    IniDocument.WriteAllBytes(iniFile, File.ReadAllBytes(record.BackupIniPath));
+                    if (record.IniOriginalAttributes >= 0)
+                    {
+                        File.SetAttributes(iniFile, (FileAttributes)record.IniOriginalAttributes);
+                    }
+                }
+                else if (isNewRecord && File.Exists(iniFile))
+                {
+                    File.Delete(iniFile);
+                }
+
+                if (isNewRecord && record != null && record.FolderOriginalAttributes >= 0)
+                {
+                    int current = (int)File.GetAttributes(folder);
+                    int wanted = (current & ~(int)FileAttributes.System)
+                        | (record.FolderOriginalAttributes & (int)FileAttributes.System);
+                    File.SetAttributes(folder, (FileAttributes)wanted);
+                }
+
+                try { Directory.SetLastWriteTime(folder, DateTime.Now); }
+                catch { }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                if (isNewRecord)
+                {
+                    if (record != null)
+                    {
+                        record.Delete();
+                        try { Directory.Delete(FolderRecord.BackupDir(folder), true); } catch { }
+                    }
+                }
+                else if (previousRecord != null)
+                {
+                    previousRecord.Save();
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static string SafeDataDir()
+        {
+            try { return AppPaths.Root; }
+            catch { return "(未知)"; }
+        }
+
+        private static string DescribeWriteError(Exception ex)
+        {
+            if (ex is UnauthorizedAccessException)
+            {
+                return "没有权限写入 desktop.ini，文件夹可能被系统保护或被其它程序占用；可尝试以管理员身份运行本程序。";
+            }
+            return "写入 desktop.ini 失败：" + ex.Message;
         }
 
         /// <summary>只把图标恢复成默认、显示名恢复成真实文件夹名；desktop.ini 里的其它内容不动。</summary>
@@ -287,6 +404,10 @@ namespace KDDDWJ
                 }
 
                 CleanupPortableIcons(folder, null);
+                if (record != null && !string.IsNullOrEmpty(record.IconStoredPath) && IsInsideIconsDir(record.IconStoredPath))
+                {
+                    TryDeleteFile(record.IconStoredPath);
+                }
 
                 if (record != null)
                 {
@@ -336,6 +457,7 @@ namespace KDDDWJ
             try
             {
                 bool restoredFromBackup = false;
+                bool iniDeleted = false;
                 if (hadRecord
                     && record.IniExisted
                     && !string.IsNullOrEmpty(record.BackupIniPath)
@@ -365,6 +487,7 @@ namespace KDDDWJ
                     else
                     {
                         File.Delete(iniFile);
+                        iniDeleted = true;
                     }
                 }
 
@@ -399,6 +522,20 @@ namespace KDDDWJ
                     }
                     record.Delete();
                 }
+                else if (iniDeleted)
+                {
+                    // 没有记录（换电脑 / 数据目录丢过）时，desktop.ini 是本工具写的，文件夹的“系统”属性也一起清掉
+                    int attributes = (int)File.GetAttributes(folder);
+                    if ((attributes & (int)FileAttributes.System) != 0)
+                    {
+                        File.SetAttributes(
+                            folder,
+                            (FileAttributes)((attributes & ~(int)FileAttributes.System) | (int)FileAttributes.Directory));
+                    }
+                }
+
+                // 不管有没有记录，都清掉便携模式留在文件夹里的隐藏图标
+                CleanupPortableIcons(folder, null);
 
                 try { Directory.SetLastWriteTime(folder, DateTime.Now); }
                 catch { }
@@ -548,7 +685,15 @@ namespace KDDDWJ
             }
             string text = sb.ToString().Trim();
             if (text.Length == 0) return null;
-            if (text.Length > maxLength) text = text.Substring(0, maxLength).Trim();
+            if (text.Length > maxLength)
+            {
+                text = text.Substring(0, maxLength);
+                if (text.Length > 0 && char.IsHighSurrogate(text[text.Length - 1]))
+                {
+                    text = text.Substring(0, text.Length - 1);
+                }
+                text = text.Trim();
+            }
             return text;
         }
 

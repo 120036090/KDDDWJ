@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace KDDDWJ
@@ -17,6 +18,10 @@ namespace KDDDWJ
         private readonly Button _cancel = new Button();
         private readonly Label _hint = new Label();
         private readonly List<Bitmap> _cache = new List<Bitmap>();
+        private string _pendingFile;
+        private int _pendingLimit;
+        private int _pendingTotal;
+        private volatile bool _closed;
 
         public int SelectedIndex = -1;
 
@@ -70,27 +75,10 @@ namespace KDDDWJ
             CancelButton = _cancel;
 
             int total = IconExtractor.CountIcons(file);
-            int limit = Math.Min(total, MaxIcons);
-            for (int i = 0; i < limit; i++)
-            {
-                Bitmap bitmap = IconExtractor.Load(file, i, 48);
-                if (bitmap == null) continue;
-                _cache.Add(bitmap);
-                _images.Images.Add(bitmap);
-                ListViewItem item = new ListViewItem("图标 " + i, _images.Images.Count - 1);
-                item.Tag = i;
-                _list.Items.Add(item);
-            }
-
-            _hint.Text = total > MaxIcons
-                ? "共 " + total + " 个图标，仅显示前 " + MaxIcons + " 个"
-                : "共 " + total + " 个图标";
-
-            if (_list.Items.Count > 0)
-            {
-                _list.Items[0].Selected = true;
-                _ok.Enabled = true;
-            }
+            _pendingFile = file;
+            _pendingLimit = Math.Min(total, MaxIcons);
+            _pendingTotal = total;
+            _hint.Text = "正在读取图标…";
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -106,12 +94,73 @@ namespace KDDDWJ
         {
             base.OnShown(e);
             _list.Focus();
+
+            // 图标在后台读，窗口先出来：选中 shell32.dll 这种 300 多个图标的文件也不会卡住
+            if (_pendingFile != null)
+            {
+                string file = _pendingFile;
+                int limit = _pendingLimit;
+                _pendingFile = null;
+                Thread thread = new Thread(delegate() { LoadIcons(file, limit); });
+                thread.IsBackground = true;
+                thread.Start();
+            }
+        }
+
+        private void LoadIcons(string file, int limit)
+        {
+            for (int i = 0; i < limit; i++)
+            {
+                if (_closed || IsDisposed) return;
+                Bitmap bitmap = IconExtractor.Load(file, i, 48);
+                if (bitmap == null) continue;
+                int index = i;
+                Post(delegate() { AddIcon(index, bitmap); });
+            }
+            Post(delegate() { FinishLoading(); });
+        }
+
+        private void Post(Action action)
+        {
+            if (_closed || IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(action); }
+            catch { }
+        }
+
+        private void AddIcon(int index, Bitmap bitmap)
+        {
+            if (_closed || IsDisposed)
+            {
+                bitmap.Dispose();
+                return;
+            }
+
+            _cache.Add(bitmap);
+            _images.Images.Add(bitmap);
+            ListViewItem item = new ListViewItem("图标 " + index, _images.Images.Count - 1);
+            item.Tag = index;
+            _list.Items.Add(item);
+
+            if (_list.Items.Count == 1)
+            {
+                item.Selected = true;
+                _ok.Enabled = true;
+            }
+        }
+
+        private void FinishLoading()
+        {
+            _hint.Text = _pendingTotal > MaxIcons
+                ? "共 " + _pendingTotal + " 个图标，仅显示前 " + MaxIcons + " 个"
+                : "共 " + _pendingTotal + " 个图标";
+            if (_list.Items.Count == 0) _hint.Text += "（没有读出来）";
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                _closed = true;
                 _images.Dispose();
                 foreach (Bitmap bitmap in _cache) bitmap.Dispose();
                 _cache.Clear();

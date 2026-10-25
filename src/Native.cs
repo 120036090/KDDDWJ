@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -6,7 +6,6 @@ namespace KDDDWJ
 {
     internal static class Native
     {
-        public const int SHCNE_ASSOCCHANGED = 0x08000000;
         public const int SHCNE_UPDATEDIR = 0x00001000;
         public const int SHCNE_UPDATEITEM = 0x00002000;
 
@@ -15,9 +14,6 @@ namespace KDDDWJ
         public const uint SHCNF_FLUSHNOWAIT = 0x3000;
 
         private const int EM_SETCUEBANNER = 0x1501;
-
-        [DllImport("shell32.dll", EntryPoint = "SHChangeNotify")]
-        private static extern void SHChangeNotifyIdList(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
         [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
         private static extern void SHChangeNotifyPath(int eventId, uint flags, string item1, IntPtr item2);
@@ -50,7 +46,6 @@ namespace KDDDWJ
                         SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, parent, IntPtr.Zero);
                     }
                 }
-                SHChangeNotifyIdList(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, IntPtr.Zero, IntPtr.Zero);
             }
             catch
             {
