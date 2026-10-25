@@ -30,6 +30,7 @@ namespace KDDDWJ
         private readonly TextBox _txtRestorePath = new TextBox();
         private readonly Button _btnRestoreBrowse = new Button();
         private string _restoreFolder;
+        private FolderImagePickerForm _imagePicker;
         private readonly Button _btnRestoreToggle = new Button();
         private bool _restoreExpanded;
         private readonly Label _lblList = new Label();
@@ -766,15 +767,35 @@ namespace KDDDWJ
             return Directory.Exists(files[0]) ? files[0] : null;
         }
 
-        /// <summary>扫描文件夹里的图片，带进度条，选完直接设为图标来源。</summary>
+        /// <summary>扫描文件夹里的图片。选图窗口只开一个、常驻，换文件夹直接再拖一个进去。</summary>
         private void ScanFolderForIcons(string folder)
         {
-            using (FolderImagePickerForm picker = new FolderImagePickerForm(folder))
+            if (_imagePicker == null || _imagePicker.IsDisposed)
             {
-                if (picker.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(picker.SelectedFile))
+                _imagePicker = new FolderImagePickerForm();
+                _imagePicker.IconChosen += delegate
                 {
-                    LoadIconFile(picker.SelectedFile);
-                }
+                    if (_imagePicker != null && !string.IsNullOrEmpty(_imagePicker.SelectedFile))
+                    {
+                        LoadIconFile(_imagePicker.SelectedFile);
+                    }
+                };
+                _imagePicker.FormClosed += delegate { _imagePicker = null; };
+            }
+
+            _imagePicker.LoadFolder(folder);
+
+            if (!_imagePicker.Visible)
+            {
+                Rectangle screen = Screen.FromControl(this).WorkingArea;
+                int x = Math.Min(Left + Width + 8, screen.Right - _imagePicker.Width - 8);
+                int y = Math.Min(Top + 40, screen.Bottom - _imagePicker.Height - 8);
+                _imagePicker.Location = new Point(Math.Max(screen.Left + 8, x), Math.Max(screen.Top + 8, y));
+                _imagePicker.Show(this);
+            }
+            else
+            {
+                _imagePicker.BringToFront();
             }
         }
         /// <summary>从上拉的数据里找出第一个能当图标的文件（图片 / ico / exe / dll）。</summary>

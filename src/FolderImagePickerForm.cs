@@ -8,84 +8,106 @@ using System.Windows.Forms;
 namespace KDDDWJ
 {
     /// <summary>
-    /// 把一个文件夹拖到图标框时弹出：先扫描文件夹里所有可用图片（带实时进度条），
-    /// 扫完列出来让用户挑一张当图标。
+    /// 独立的图片选择窗口：把文件夹丢进来（或从主窗口拖过来），
+    /// 扫描时显示进度条，扫完只显示“找到 N 张图”。
+    /// 窗口可以一直开着，换别的文件夹选图标直接再拖一个进来即可。
     /// </summary>
     internal sealed class FolderImagePickerForm : Form
     {
         private const int MaxImages = 150;
         private const int MaxScanFiles = 8000;
 
-        private readonly string _folder;
         private readonly Label _lblStatus = new Label();
         private readonly ProgressBar _progress = new ProgressBar();
         private readonly ListView _list = new ListView();
-        private readonly Button _btnOk = new Button();
-        private readonly Button _btnCancel = new Button();
+        private readonly Button _btnUse = new Button();
+        private readonly Button _btnClose = new Button();
         private readonly ImageList _images = new ImageList();
 
+        private string _folder;
+        private int _generation;
         private volatile bool _closed;
-        private int _scanned;
-        private int _found;
 
         public string SelectedFile { get; private set; }
+        public event EventHandler IconChosen;
 
-        public FolderImagePickerForm(string folder)
+        public FolderImagePickerForm()
         {
-            _folder = folder;
-
-            Text = "从文件夹里选图标 —— " + Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar));
+            Text = "选图标";
             Font = new Font("Microsoft YaHei UI", 9F);
-            ClientSize = new Size(560, 420);
-            MinimumSize = new Size(480, 360);
-            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(540, 380);
+            MinimumSize = new Size(420, 300);
+            StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             MaximizeBox = false;
-            MinimizeBox = false;
 
-            _lblStatus.SetBounds(16, 14, 528, 22);
-            _lblStatus.Text = "正在扫描文件夹…";
-            _lblStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _lblStatus.SetBounds(14, 12, 512, 20);
+            _lblStatus.Text = "";
             Controls.Add(_lblStatus);
 
-            _progress.SetBounds(16, 40, 528, 16);
+            _progress.SetBounds(14, 36, 512, 14);
             _progress.Minimum = 0;
             _progress.Maximum = 100;
-            _progress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(_progress);
 
             _images.ColorDepth = ColorDepth.Depth32Bit;
             _images.ImageSize = new Size(64, 64);
 
-            _list.SetBounds(16, 66, 528, 300);
+            _list.SetBounds(14, 58, 512, 270);
             _list.View = View.LargeIcon;
             _list.LargeImageList = _images;
             _list.MultiSelect = false;
             _list.HideSelection = false;
-            _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            _list.DoubleClick += delegate { Accept(); };
+            _list.DoubleClick += delegate { UseSelected(); };
             Controls.Add(_list);
 
-            _btnOk.SetBounds(380, 378, 80, 28);
-            _btnOk.Text = "确定";
-            _btnOk.Enabled = false;
-            _btnOk.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            _btnOk.Click += delegate { Accept(); };
-            Controls.Add(_btnOk);
+            _btnUse.SetBounds(360, 336, 80, 28);
+            _btnUse.Text = "用这张";
+            _btnUse.Enabled = false;
+            _btnUse.Click += delegate { UseSelected(); };
+            Controls.Add(_btnUse);
 
-            _btnCancel.SetBounds(468, 378, 76, 28);
-            _btnCancel.Text = "取消";
-            _btnCancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            _btnCancel.DialogResult = DialogResult.Cancel;
-            Controls.Add(_btnCancel);
+            _btnClose.SetBounds(448, 336, 78, 28);
+            _btnClose.Text = "关闭";
+            _btnClose.Click += delegate { Close(); };
+            Controls.Add(_btnClose);
 
-            CancelButton = _btnCancel;
+            AllowDrop = true;
+            DragEnter += delegate(object sender, DragEventArgs e)
+            {
+                e.Effect = DragDropEffects.None;
+                string folder = GetDroppedFolder(e);
+                if (folder != null) e.Effect = DragDropEffects.Copy;
+            };
+            DragDrop += delegate(object sender, DragEventArgs e)
+            {
+                string folder = GetDroppedFolder(e);
+                if (folder != null) LoadFolder(folder);
+            };
+
+            Resize += delegate { ApplyLayout(); };
         }
 
-        protected override void OnShown(EventArgs e)
+        /// <summary>换一个文件夹重新扫描（窗口本身不关，可以一直用）。</summary>
+        public void LoadFolder(string folder)
         {
-            base.OnShown(e);
-            Thread thread = new Thread(Scan);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+
+            _folder = folder;
+            _generation++;
+            int generation = _generation;
+
+            SelectedFile = null;
+            Text = "选图标 —— " + Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar));
+            _images.Images.Clear();
+            _list.Items.Clear();
+            _btnUse.Enabled = false;
+            _lblStatus.Text = "扫描中…";
+            _progress.Visible = true;
+            _progress.Style = ProgressBarStyle.Marquee;
+            ApplyLayout();
+
+            Thread thread = new Thread(delegate() { Scan(generation); });
             thread.IsBackground = true;
             thread.Start();
         }
@@ -96,7 +118,17 @@ namespace KDDDWJ
             base.OnFormClosed(e);
         }
 
-        private void Scan()
+        private void ApplyLayout()
+        {
+            int top = _progress.Visible ? 58 : 36;
+            _lblStatus.SetBounds(14, 12, ClientSize.Width - 28, 20);
+            _progress.SetBounds(14, 36, ClientSize.Width - 28, 14);
+            _list.SetBounds(14, top, ClientSize.Width - 28, Math.Max(80, ClientSize.Height - top - 52));
+            _btnUse.SetBounds(ClientSize.Width - 180, ClientSize.Height - 44, 80, 28);
+            _btnClose.SetBounds(ClientSize.Width - 92, ClientSize.Height - 44, 78, 28);
+        }
+
+        private void Scan(int generation)
         {
             List<string> found = new List<string>();
             int scanned = 0;
@@ -104,94 +136,77 @@ namespace KDDDWJ
             {
                 foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
                 {
-                    if (_closed) return;
+                    if (_closed || generation != _generation) return;
                     scanned++;
                     if (IsImageFile(file)) found.Add(file);
-                    if (scanned % 20 == 0) Report(scanned, found.Count);
                     if (scanned >= MaxScanFiles) break;
                 }
             }
             catch
             {
             }
-            Report(scanned, found.Count);
-            ShowResults(found);
+
+            if (_closed || generation != _generation) return;
+            Post(delegate() { ShowResults(generation, found); });
         }
 
-        private void Report(int scanned, int found)
-        {
-            _scanned = scanned;
-            _found = found;
-            if (_closed || !IsHandleCreated) return;
-            try
-            {
-                BeginInvoke((Action)(delegate
-                {
-                    _progress.Style = ProgressBarStyle.Marquee;
-                    _lblStatus.Text = "正在扫描… 已看 " + scanned + " 个文件，找到 " + found + " 张图片";
-                }));
-            }
-            catch
-            {
-            }
-        }
-
-        private void ShowResults(List<string> found)
+        private void Post(Action action)
         {
             if (_closed || !IsHandleCreated) return;
-            try
-            {
-                BeginInvoke((Action)(delegate
-                {
-                    if (_closed) return;
-                    _progress.Style = ProgressBarStyle.Continuous;
-                    _progress.Maximum = Math.Max(1, Math.Min(found.Count, MaxImages));
-                    _progress.Value = 0;
-
-                    if (found.Count == 0)
-                    {
-                        _lblStatus.Text = "这个文件夹里没有找到能用的图片（已看 " + _scanned + " 个文件）";
-                        _progress.Visible = false;
-                        return;
-                    }
-
-                    int count = Math.Min(found.Count, MaxImages);
-                    _lblStatus.Text = "找到 " + found.Count + " 张图片" + (found.Count > MaxImages ? "，先列出前 " + MaxImages + " 张" : "") + "，挑一张吧";
-
-                    _list.BeginUpdate();
-                    for (int i = 0; i < count; i++)
-                    {
-                        Image preview = IconLibrary.LoadPreview(found[i], 64);
-                        if (preview == null) continue;
-
-                        _images.Images.Add(preview);
-                        ListViewItem item = new ListViewItem(Path.GetFileName(found[i]), _images.Images.Count - 1);
-                        item.Tag = found[i];
-                        _list.Items.Add(item);
-
-                        if (i % 5 == 0)
-                        {
-                            _progress.Value = Math.Min(_progress.Maximum, i + 1);
-                            Application.DoEvents();
-                        }
-                    }
-                    _list.EndUpdate();
-                    _progress.Value = _progress.Maximum;
-                    _btnOk.Enabled = _list.Items.Count > 0;
-                    if (_list.Items.Count > 0) _list.Items[0].Selected = true;
-                }));
-            }
-            catch
-            {
-            }
+            try { BeginInvoke(action); }
+            catch { }
         }
 
-        private void Accept()
+        private void ShowResults(int generation, List<string> found)
+        {
+            if (_closed || generation != _generation) return;
+
+            _progress.Visible = false;
+            ApplyLayout();
+
+            if (found.Count == 0)
+            {
+                _lblStatus.Text = "没找到能用的图片";
+                return;
+            }
+
+            int count = Math.Min(found.Count, MaxImages);
+            _lblStatus.Text = "找到 " + found.Count + " 张图";
+
+            _list.BeginUpdate();
+            for (int i = 0; i < count; i++)
+            {
+                if (generation != _generation) break;
+                Image preview = IconLibrary.LoadPreview(found[i], 64);
+                if (preview == null) continue;
+
+                _images.Images.Add(preview);
+                ListViewItem item = new ListViewItem(Path.GetFileName(found[i]), _images.Images.Count - 1);
+                item.Tag = found[i];
+                _list.Items.Add(item);
+            }
+            _list.EndUpdate();
+
+            _btnUse.Enabled = _list.Items.Count > 0;
+            if (_list.Items.Count > 0) _list.Items[0].Selected = true;
+        }
+
+        private void UseSelected()
         {
             if (_list.SelectedItems.Count == 0) return;
             SelectedFile = _list.SelectedItems[0].Tag as string;
-            DialogResult = DialogResult.OK;
-            Close();
+            if (string.IsNullOrEmpty(SelectedFile)) return;
+
+            EventHandler handler = IconChosen;
+            if (handler != null) handler(this, EventArgs.Empty);
+        }
+
+        private static string GetDroppedFolder(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length != 1) return null;
+            return Directory.Exists(files[0]) ? files[0] : null;
         }
 
         /// <summary>只认常见图片后缀；真正能不能读，LoadPreview 会再确认。</summary>
