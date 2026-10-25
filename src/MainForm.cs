@@ -151,7 +151,7 @@ namespace KDDDWJ
             _hints = new[]
             {
                 new HintBubble("选要改的文件夹（可拖拽）", ArrowSide.Right),
-                new HintBubble("把图片或程序拖到这个方框里", ArrowSide.Right),
+                new HintBubble("图片、程序、文件夹都能拖进来", ArrowSide.Right),
                 new HintBubble("填想显示的中文名，留空就只改图标", ArrowSide.Right),
                 new HintBubble("点这里生效", ArrowSide.Right),
                 new HintBubble("图标没变就点它", ArrowSide.Top),
@@ -736,7 +736,7 @@ namespace KDDDWJ
             target.AllowDrop = true;
             target.DragEnter += delegate(object sender, DragEventArgs e)
             {
-                bool accept = GetIconDropFile(e) != null;
+                bool accept = GetIconDropFile(e) != null || GetDropFolder(e) != null;
                 e.Effect = accept ? DragDropEffects.Copy : DragDropEffects.None;
                 if (accept) SetIconDropHighlight(true);
             };
@@ -744,9 +744,38 @@ namespace KDDDWJ
             target.DragDrop += delegate(object sender, DragEventArgs e)
             {
                 SetIconDropHighlight(false);
+
+                string folder = GetDropFolder(e);
+                if (folder != null)
+                {
+                    ScanFolderForIcons(folder);
+                    return;
+                }
+
                 string file = GetIconDropFile(e);
                 if (file != null) LoadIconFile(file);
             };
+        }
+
+        /// <summary>拖进来的是单个文件夹时返回它（会把里面的图片扫出来让用户挑）。</summary>
+        private static string GetDropFolder(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length != 1) return null;
+            return Directory.Exists(files[0]) ? files[0] : null;
+        }
+
+        /// <summary>扫描文件夹里的图片，带进度条，选完直接设为图标来源。</summary>
+        private void ScanFolderForIcons(string folder)
+        {
+            using (FolderImagePickerForm picker = new FolderImagePickerForm(folder))
+            {
+                if (picker.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(picker.SelectedFile))
+                {
+                    LoadIconFile(picker.SelectedFile);
+                }
+            }
         }
         /// <summary>从上拉的数据里找出第一个能当图标的文件（图片 / ico / exe / dll）。</summary>
         private static string GetIconDropFile(DragEventArgs e)
