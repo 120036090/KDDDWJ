@@ -6,8 +6,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("给文件夹换图标和中文显示名，只改 desktop.ini，不改变真实路径与文件")]
 [assembly: AssemblyProduct("看得懂的文件")]
 [assembly: AssemblyCompany("KDDDWJ")]
-[assembly: AssemblyVersion("1.7.2.0")]
-[assembly: AssemblyFileVersion("1.7.2.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 namespace KDDDWJ
 {
