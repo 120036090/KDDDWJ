@@ -259,6 +259,30 @@ namespace KDDDWJ
                     }
                 }
 
+                // 资源管理器会缓存文件夹的内容预览；只发 SHChangeNotify 有时仍显示旧图标。
+                // 对 portable 模式的相对图标名，用 Shell 自己的设置接口强制它重读一次。
+                // 该调用会清掉文件夹的“系统”位，所以必须把调用前的属性原样恢复。
+                if (!string.IsNullOrEmpty(iconResource))
+                {
+                    string iconFile = iconResource;
+                    int comma = iconFile.LastIndexOf(',');
+                    if (comma > 0) iconFile = iconFile.Substring(0, comma).Trim();
+                    if (!string.IsNullOrEmpty(iconFile)
+                        && iconFile.IndexOfAny(new char[] { '\\', '/', ':' }) < 0)
+                    {
+                        FileAttributes beforeRefresh = File.GetAttributes(folder);
+                        Native.RefreshFolderIcon(folder, iconFile);
+                        try
+                        {
+                            if (File.GetAttributes(folder) != beforeRefresh)
+                                File.SetAttributes(folder, beforeRefresh);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+
                 if (!string.IsNullOrEmpty(oldIcon)
                     && !string.Equals(oldIcon, record.IconStoredPath, StringComparison.OrdinalIgnoreCase)
                     && (IsInsideIconsDir(oldIcon) || IsPortableIconFile(folder, oldIcon)))

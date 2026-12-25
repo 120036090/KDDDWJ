@@ -180,8 +180,9 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 # 打包成便携 zip
 powershell -ExecutionPolicy Bypass -File .\tools\pack.ps1 -Output "$env:USERPROFILE\Desktop\看得懂的文件.zip"
 
-# 一键发版：升版本号、写日志、编译、自检、打包、提交、打标签、推送
-powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Version 1.2.0 -Kind minor -Notes "这次改了什么"
+# 一键发版：从 Program.cs 读取当前版本，按改动幅度自动递增，再写日志、编译、自检、打包、提交、打标签、推送
+# -Kind patch（默认）：修 bug；-Kind minor：新增兼容功能；-Kind major：不兼容的大改
+powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Kind minor -Notes "这次改了什么"
 ```
 
 > 源码和 `.ps1` 都要存成 **UTF-8 带 BOM**，否则 csc / PowerShell 5.1 会把中文读成乱码。

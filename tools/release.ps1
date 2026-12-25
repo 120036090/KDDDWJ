@@ -2,26 +2,30 @@
 <#
     一键发布：升版本号 → 更新 CHANGELOG → 编译 → 自检 → 打包 → 提交 → 打标签 → 推送。
 
-    用法（在仓库根目录）：
-      powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Version 1.2.0 -Kind minor -Notes "新增 xxx"
-      powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Version 1.1.1 -Kind patch -Notes "修复 xxx"
+    用法（在仓库根目录，版本号从 src\Program.cs 读取并自动递增）：
+      powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Kind patch -Notes "修复 xxx"
+      powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Kind minor -Notes "新增 xxx"
+      powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Kind major -Notes "大改 xxx"
 
     版本号规则：
       patch  修 bug、小改动           1.1.0 -> 1.1.1
       minor  新增功能（兼容旧用法）    1.1.1 -> 1.2.0
       major  大改 / 不兼容            1.2.0 -> 2.0.0
+    不传 -Kind 时默认 patch。
+
+    兼容旧用法：仍可传 -Kind patch/minor/major 并提供 -Version，
+    但它必须与自动计算出的下一版本一致；要指定任意版本请用 -Kind custom -Version x.y.z。
 
     -DryRun   只做编译和打包，不提交、不打标签（会还原改动的文件）
     -NoPush   提交并打标签，但不推送
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version,
+    [string]$Version = '',
 
     [ValidateSet('patch', 'minor', 'major', 'custom')]
-    [string]$Kind = 'custom',
+    [string]$Kind,
 
     [string]$Notes = '',
 
@@ -33,8 +37,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $programFile = Join-Path $root 'src\Program.cs'
 $changelogFile = Join-Path $root 'docs\CHANGELOG.md'
-$releaseDir = Join-Path $root ('releases\v' + $Version)
-$zipPath = Join-Path $releaseDir '看得懂的文件.zip'
 
 function Write-Step($text) { Write-Host ("==> " + $text) -ForegroundColor Cyan }
 
@@ -42,6 +44,35 @@ function Write-Step($text) { Write-Host ("==> " + $text) -ForegroundColor Cyan }
 if (-not (Test-Path -LiteralPath $programFile)) { throw "找不到 $programFile，请在仓库根目录运行。" }
 if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) { throw "当前目录不是 git 仓库。" }
 
+# ---------- 0.5 按更新幅度计算下一版本 ----------
+# Program.cs 是当前版本的唯一来源。旧用法 -Version x.y.z（不传 -Kind）仍按 custom 处理。
+$program = [System.IO.File]::ReadAllText($programFile, [System.Text.Encoding]::UTF8)
+$versionMatch = [regex]::Match($program, 'AssemblyVersion\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)')
+if (-not $versionMatch.Success) { throw '在 src\Program.cs 中找不到 AssemblyVersion("主.次.修订.构建")。' }
+$curMajor = [int]$versionMatch.Groups[1].Value
+$curMinor = [int]$versionMatch.Groups[2].Value
+$curPatch = [int]$versionMatch.Groups[3].Value
+$currentVersion = "$curMajor.$curMinor.$curPatch"
+if (-not $PSBoundParameters.ContainsKey('Kind')) {
+    $Kind = if ($PSBoundParameters.ContainsKey('Version')) { 'custom' } else { 'patch' }
+}
+if ($Kind -eq 'custom') {
+    if ([string]::IsNullOrWhiteSpace($Version)) { throw '-Kind custom 必须同时指定 -Version x.y.z。' }
+    $nextVersion = $Version
+} else {
+    switch ($Kind) {
+        'major' { $nextVersion = "$($curMajor + 1).0.0" }
+        'minor' { $nextVersion = "$curMajor.$($curMinor + 1).0" }
+        default { $nextVersion = "$curMajor.$curMinor.$($curPatch + 1)" }
+    }
+    if ($PSBoundParameters.ContainsKey('Version') -and $Version -ne $nextVersion) {
+        throw "指定的 -Version $Version 与按 $Kind 自动计算的下一版本 $nextVersion 不一致。请省略 -Version，或使用 -Kind custom。"
+    }
+    $Version = $nextVersion
+}
+
+$releaseDir = Join-Path $root ('releases\v' + $Version)
+$zipPath = Join-Path $releaseDir '看得懂的文件.zip'
 $tag = 'v' + $Version
 $existing = git -C $root tag -l $tag
 if ($existing -and -not $DryRun) { throw "标签 $tag 已存在，换一个版本号。" }
@@ -50,8 +81,7 @@ if ((git -C $root status --porcelain) -and -not $DryRun) {
 }
 
 # ---------- 1. 升版本号 ----------
-Write-Step "版本号 -> $Version (AssemblyVersion $Version.0)"
-$program = [System.IO.File]::ReadAllText($programFile, [System.Text.Encoding]::UTF8)
+Write-Step "版本号 $currentVersion -> $Version（$Kind；AssemblyVersion $Version.0）"
 $program = [regex]::Replace($program, 'AssemblyVersion\("\d+\.\d+\.\d+\.\d+"\)', ('AssemblyVersion("' + $Version + '.0")'))
 $program = [regex]::Replace($program, 'AssemblyFileVersion\("\d+\.\d+\.\d+\.\d+"\)', ('AssemblyFileVersion("' + $Version + '.0")'))
 [System.IO.File]::WriteAllText($programFile, $program, (New-Object System.Text.UTF8Encoding($true)))

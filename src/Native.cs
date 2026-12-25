@@ -14,9 +14,34 @@ namespace KDDDWJ
         public const uint SHCNF_FLUSHNOWAIT = 0x3000;
 
         private const int EM_SETCUEBANNER = 0x1501;
+        private const uint FCS_FORCEWRITE = 0x2;
+        private const uint FCSM_ICONFILE = 0x10;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct FolderCustomSettings
+        {
+            public uint Size;
+            public uint Mask;
+            public IntPtr ViewId;
+            public IntPtr WebViewTemplate;
+            public uint WebViewTemplateLength;
+            public IntPtr WebViewTemplateVersion;
+            public IntPtr InfoTip;
+            public uint InfoTipLength;
+            public IntPtr Clsid;
+            public uint Flags;
+            public IntPtr IconFile;
+            public uint IconFileLength;
+            public int IconIndex;
+            public IntPtr Logo;
+            public uint LogoLength;
+        }
 
         [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
         private static extern void SHChangeNotifyPath(int eventId, uint flags, string item1, IntPtr item2);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHGetSetFolderCustomSettings(ref FolderCustomSettings settings, string path, uint readWrite);
 
         [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessageText(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
@@ -45,6 +70,38 @@ namespace KDDDWJ
                     {
                         SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, parent, IntPtr.Zero);
                     }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// 让资源管理器重新读取刚写入的图标。只改 desktop.ini 时，它有时会继续用
+        /// 旧的内容预览/图标缓存；经 Shell 的文件夹自定义接口再通知一次可使其失效。
+        /// 该接口会清掉文件夹的“系统”属性，调用后由调用方恢复原属性。
+        /// 刷新失败不影响已经写入的设置。
+        /// </summary>
+        public static void RefreshFolderIcon(string folder, string iconFileName)
+        {
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(iconFileName)) return;
+            try
+            {
+                IntPtr icon = Marshal.StringToHGlobalUni(iconFileName);
+                try
+                {
+                    FolderCustomSettings settings = new FolderCustomSettings();
+                    settings.Size = (uint)Marshal.SizeOf(typeof(FolderCustomSettings));
+                    settings.Mask = FCSM_ICONFILE;
+                    settings.IconFile = icon;
+                    settings.IconFileLength = 0;
+                    settings.IconIndex = 0;
+                    SHGetSetFolderCustomSettings(ref settings, folder, FCS_FORCEWRITE);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(icon);
                 }
             }
             catch
