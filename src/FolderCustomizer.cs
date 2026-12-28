@@ -154,6 +154,18 @@ namespace KDDDWJ
             if (!Directory.Exists(folder)) return OpResult.Fail("文件夹不存在：" + folder);
             if (IsRootFolder(folder)) return OpResult.Fail("不能对磁盘根目录设置，请选择根目录下的具体文件夹。");
 
+            // 低完整性目录里的 desktop.ini 会被 Windows 当作不可信配置忽略。
+            // 程序不能在用户不知情时改动安全标签；界面负责先说明原因并征得同意，
+            // 这里是最后一道保护：绕过界面直接调用时也绝不静默写入。
+            FolderIntegrityInfo integrity = FolderIntegrity.Inspect(folder);
+            if (integrity.IsLow)
+            {
+                return OpResult.Fail("这个文件夹被 Windows 标记为“" + FolderIntegrity.LevelName(integrity.Level)
+                    + "”。低完整性限制会让 Windows 忽略 desktop.ini，中文名称和自定义图标将无法显示。"
+                    + "程序没有修改它的安全标签，也没有写入任何图标或名称。请回到主界面点击“应用”，"
+                    + "在提示中明确选择是否恢复为中等完整性。");
+            }
+
             displayName = updateDisplayName ? CleanText(displayName, 100) : null;
             iconResource = string.IsNullOrEmpty(iconResource) ? null : iconResource.Trim();
 

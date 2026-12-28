@@ -1009,9 +1009,54 @@ namespace KDDDWJ
             SetStatus("已清除图标");
         }
 
+        /// <summary>
+        /// 写入图标/名称前检查文件夹完整性。发现低完整性时解释原因并询问；
+        /// 只有用户明确选择“是”才恢复为 Medium，拒绝时不改标签也不写文件。
+        /// </summary>
+        private bool EnsureIntegrityForApply(string folder, out string error)
+        {
+            error = null;
+            FolderIntegrityInfo info = FolderIntegrity.Inspect(folder);
+            if (!info.IsLow) return true;
+
+            string message = "检测到文件夹被 Windows 标记为“" + FolderIntegrity.LevelName(info.Level) + "”：\r\n"
+                + folder + "\r\n\r\n"
+                + "这通常来自沙箱或低权限程序。Windows 不信任低完整性文件夹里的 desktop.ini，"
+                + "因此中文名称和自定义图标会被忽略，只显示真实文件夹名和默认图标。\r\n\r\n"
+                + "是否将它恢复为正常的“中等完整性（Medium）”并继续应用？\r\n\r\n"
+                + "选择“是”只会修改这个文件夹的完整性标签（以后新建的内容继承），不会删除或移动里面的文件，"
+                + "但会解除低完整性隔离限制。\r\n"
+                + "选择“否”则什么都不改，也不会写入图标或名称。";
+            DialogResult answer = MessageBox.Show(
+                this, message, "发现低完整性文件夹",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes)
+            {
+                error = "已取消：文件夹仍保持低完整性，没有写入或修改任何图标、名称或安全标签。";
+                return false;
+            }
+
+            string repairError;
+            if (!FolderIntegrity.TryRestoreToMedium(folder, out repairError))
+            {
+                error = "修复文件夹完整性失败：" + (repairError ?? "未知错误")
+                    + "。没有写入或修改任何图标、名称。";
+                return false;
+            }
+            SetStatus("已将文件夹恢复为中等完整性，继续应用…");
+            return true;
+        }
+
         private void OnApply()
         {
             if (_folder == null) { SetStatus("请先选择文件夹"); return; }
+
+            string integrityError;
+            if (!EnsureIntegrityForApply(_folder, out integrityError))
+            {
+                SetError(integrityError);
+                return;
+            }
 
             if (_builtInIconKey != null)
             {
@@ -1150,6 +1195,14 @@ namespace KDDDWJ
                         string stored = null;
                         try
                         {
+                            string integrityError;
+                            if (!EnsureIntegrityForApply(target, out integrityError))
+                            {
+                                fail++;
+                                if (firstError == null) firstError = integrityError;
+                                continue;
+                            }
+
                             if (builtIn != null)
                             {
                                 using (Bitmap bitmap = BuiltInIcons.Render(builtIn, 256))

@@ -70,6 +70,7 @@ namespace KDDDWJ
             try
             {
                 ScenarioVersionAndUi();
+                ScenarioLowIntegrityGuard(work);
                 ScenarioBasic(work);
                 ScenarioExistingIni(work);
                 ScenarioApplyRestoreApply(work);
@@ -130,6 +131,49 @@ namespace KDDDWJ
                 Check("界面右下角显示对应版本号",
                     form.DisplayedVersionText == "v" + expected, "实际=" + form.DisplayedVersionText);
             }
+        }
+
+        private static void ScenarioLowIntegrityGuard(string work)
+        {
+            Section("场景 0.5：低完整性文件夹检测、拒绝静默写入和显式修复");
+            string target = Path.Combine(work, "LowIntegrityFolder");
+            Directory.CreateDirectory(target);
+
+            FolderIntegrityInfo normal = FolderIntegrity.Inspect(target);
+            Check("普通新目录不是低完整性", normal.IsKnown && !normal.IsLow,
+                FolderIntegrity.LevelName(normal.Level) + (normal.Error == null ? "" : " " + normal.Error));
+
+            string error;
+            if (!FolderIntegrity.TrySetLowForTest(target, out error))
+            {
+                _output.AppendLine("  [跳过] 当前环境不能设置低完整性测试标签：" + (error ?? "未知错误"));
+                return;
+            }
+
+            FolderIntegrityInfo low = FolderIntegrity.Inspect(target);
+            Check("检测到 Low 完整性标签", low.IsLow && low.Level == FolderIntegrityLevel.Low,
+                FolderIntegrity.LevelName(low.Level) + " RID=0x" + low.Rid.ToString("X"));
+
+            OpResult blocked = FolderCustomizer.Apply(target, null, "不应被写入");
+            Check("核心写入函数拒绝低完整性目录", !blocked.Ok && blocked.Message.Contains("低完整性"), blocked.Message);
+            Check("拒绝时没有写入 desktop.ini", !File.Exists(Path.Combine(target, "desktop.ini")), "");
+            FolderIntegrityInfo stillLow = FolderIntegrity.Inspect(target);
+            Check("拒绝时没有偷偷修改完整性标签", stillLow.IsLow, FolderIntegrity.LevelName(stillLow.Level));
+
+            string repairError;
+            bool repaired = FolderIntegrity.TryRestoreToMedium(target, out repairError);
+            Check("用户同意后可显式恢复为 Medium", repaired, repairError ?? "");
+            FolderIntegrityInfo afterRepair = FolderIntegrity.Inspect(target);
+            Check("修复后检测结果不再是低完整性", afterRepair.IsKnown && !afterRepair.IsLow,
+                FolderIntegrity.LevelName(afterRepair.Level) + " RID=0x" + afterRepair.Rid.ToString("X"));
+
+            OpResult applied = FolderCustomizer.Apply(target, null, "修复后显示名");
+            Check("修复后可以正常应用", applied.Ok, applied.Message);
+            Check("修复后 desktop.ini 已写入", File.Exists(Path.Combine(target, "desktop.ini")), "");
+            CheckSoft("修复后 Shell 能读出自定义显示名",
+                (ShellProbe.GetDisplayName(target) ?? "") == "修复后显示名",
+                "Shell 返回=" + (ShellProbe.GetDisplayName(target) ?? "(null)"));
+            FolderCustomizer.Restore(target);
         }
 
         private static void ScenarioBasic(string work)
