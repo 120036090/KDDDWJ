@@ -70,6 +70,8 @@ namespace KDDDWJ
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             MaximizeBox = false;
+            // 选图标时常驻并需要从资源管理器/其它窗口继续拖图片进来，默认保持在最前。
+            TopMost = true;
 
             _lblStatus.SetBounds(14, 12, 512, 20);
             _lblStatus.Text = "";

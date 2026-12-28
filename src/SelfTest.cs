@@ -131,6 +131,11 @@ namespace KDDDWJ
                 Check("界面右下角显示对应版本号",
                     form.DisplayedVersionText == "v" + expected, "实际=" + form.DisplayedVersionText);
             }
+
+            using (FolderImagePickerForm picker = new FolderImagePickerForm())
+            {
+                Check("选图标窗口默认置顶", picker.TopMost, "TopMost=" + picker.TopMost);
+            }
         }
 
         private static void ScenarioLowIntegrityGuard(string work)
