@@ -40,6 +40,7 @@ namespace KDDDWJ
         private readonly ListView _list = new ListView();
         private readonly Button _btnRestoreSelected = new Button();
         private readonly Label _status = new Label();
+        private readonly Label _lblVersion = new Label();
         private readonly Button _btnHelp = new Button();
         private readonly Button _btnMenu = new Button();
         private readonly ContextMenuStrip _settingsMenu = new ContextMenuStrip();
@@ -62,7 +63,7 @@ namespace KDDDWJ
         {
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
-            Text = "看得懂的文件";
+            Text = "看得懂的文件 v" + Program.VersionText;
             Font = new Font("Microsoft YaHei UI", 9F);
             ClientSize = new Size(760, 478);
             MinimumSize = new Size(776, 518);
@@ -88,6 +89,12 @@ namespace KDDDWJ
             {
                 SetFolder(initialFolder);
             }
+        }
+
+        /// <summary>供自检核对界面右下角显示的版本号。</summary>
+        internal string DisplayedVersionText
+        {
+            get { return _lblVersion.Text; }
         }
 
         /// <summary>把嵌入 exe 的背景图铺到窗口上（图片随 exe 走，不需要额外文件）。</summary>
@@ -298,7 +305,7 @@ namespace KDDDWJ
         {
             SuspendLayout();
 
-            _lblTitle.Text = "看得懂的文件";
+            _lblTitle.Text = "看得懂的文件 v" + Program.VersionText;
             _lblTitle.Font = new Font("Microsoft YaHei UI", 15.5F, FontStyle.Bold);
             _lblTitle.ForeColor = Color.FromArgb(23, 33, 45);
             _lblTitle.SetBounds(20, 10, 430, 32);
@@ -431,8 +438,16 @@ namespace KDDDWJ
 
             _status.SetBounds(20, 456, 720, 20);
             _status.ForeColor = Color.FromArgb(55, 65, 81);
+            _status.AutoEllipsis = true;
             _status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             Controls.Add(_status);
+
+            _lblVersion.Text = "v" + Program.VersionText;
+            _lblVersion.Font = new Font("Microsoft YaHei UI", 8.25F);
+            _lblVersion.ForeColor = Color.FromArgb(71, 85, 105);
+            _lblVersion.TextAlign = ContentAlignment.MiddleRight;
+            _lblVersion.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+            Controls.Add(_lblVersion);
 
             _btnRestoreToggle.SetBounds(20, 236, 96, 22);
             _btnRestoreToggle.Text = "▶ 还原";
@@ -470,7 +485,10 @@ namespace KDDDWJ
             int listHeight = ClientSize.Height - listTop - 32;
             if (listHeight < 60) listHeight = 60;
             _list.SetBounds(20, listTop, ClientSize.Width - 40, listHeight);
-            _status.SetBounds(20, ClientSize.Height - 24, ClientSize.Width - 40, 20);
+            int versionWidth = 92;
+            int bottomY = ClientSize.Height - 24;
+            _lblVersion.SetBounds(ClientSize.Width - 20 - versionWidth, bottomY, versionWidth, 20);
+            _status.SetBounds(20, bottomY, Math.Max(80, ClientSize.Width - 40 - versionWidth - 8), 20);
 
             AdjustListColumns();
         }

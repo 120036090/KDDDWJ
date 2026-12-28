@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 <#
-    编译 KDDDWJ.exe（软件名：看得懂的文件）
+    编译带版本后缀的 KDDDWJ_v<版本>.exe（软件名：看得懂的文件）
     使用 Windows 自带的 .NET Framework 编译器（csc.exe），不需要安装 Visual Studio / .NET SDK。
     用法：powershell -ExecutionPolicy Bypass -File .\build.ps1
 #>
@@ -61,7 +61,13 @@ public static class NativeIcon
     }
 }
 
-$outFile = Join-Path $distDir 'KDDDWJ.exe'
+$programText = [System.IO.File]::ReadAllText((Join-Path $srcDir 'Program.cs'), [System.Text.Encoding]::UTF8)
+$versionMatch = [regex]::Match($programText, 'AssemblyVersion\("(\d+)\.(\d+)\.(\d+)\.\d+"\)')
+if (-not $versionMatch.Success) { throw '在 src\Program.cs 中找不到 AssemblyVersion。' }
+$buildVersion = "$($versionMatch.Groups[1].Value).$($versionMatch.Groups[2].Value).$($versionMatch.Groups[3].Value)"
+$outFile = Join-Path $distDir ("KDDDWJ_v$buildVersion.exe")
+# dist 是可重建的输出目录：清掉旧版本 exe，避免误把历史构建打进去。
+Get-ChildItem -LiteralPath $distDir -Filter 'KDDDWJ*.exe' -File -ErrorAction SilentlyContinue | Remove-Item -Force
 $sources = @(Get-ChildItem -LiteralPath $srcDir -Filter '*.cs' | ForEach-Object { $_.FullName })
 
 $cscArgs = @(

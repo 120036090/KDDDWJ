@@ -15,9 +15,8 @@
 你的文件一个都不动——不移动、不改名、不删、不压缩，真实路径和真实名字从头到尾没变。
 觉得不顺眼了，点「还原」，它把自己留下的痕迹擦干净，文件夹还是原来的样子。
 
-> 程序文件名是 `KDDDWJ.exe`，这是它最早的名字，一直没改。
-> Windows 不给单个文件改显示名（`desktop.ini` 的显示名只对文件夹生效），所以 exe 就叫 `KDDDWJ.exe`，
-> 需要桌面图标的话，右键它 → 发送到 → 桌面快捷方式，再把快捷方式改名成「看得懂的文件」就行。
+> 从 v1.15.0 起，发布产物名自动带版本后缀：压缩包是 `看得懂的文件_v<版本>.zip`，解压后的目录同名，里面的程序是 `KDDDWJ_v<版本>.exe`。窗口标题、左上标题和右下角都会显示同一个版本号。
+> Windows 不给单个文件改显示名（`desktop.ini` 的显示名只对文件夹生效），需要桌面图标的话，右键程序 → 发送到 → 桌面快捷方式，再把快捷方式改成喜欢的名字就行。
 
 单个 exe，免安装，吃系统自带的 .NET Framework 4.x，不联网、不写注册表，也不要管理员权限。
 
@@ -117,7 +116,7 @@
 装右键菜单要写注册表。写到本机 HKCU 还好说，但程序一旦被拷到 U 盘、换台电脑，菜单就指向一个不存在的路径，
 还得记得去清理。这个小工具宁可少一步，也不留这种尾巴。
 
-想少点两步：把文件夹直接拖到 `KDDDWJ.exe` 上，程序会带着这个文件夹打开。
+想少点两步：把文件夹直接拖到 `KDDDWJ_v<版本>.exe` 上，程序会带着这个文件夹打开。
 
 > 如果你在 v1.13.0 里点过「安装文件夹右键菜单」，用这两条命令清掉：
 > `reg delete "HKCU\Software\Classes\Directory\shell\KDDDWJ.SetIcon" /f`
@@ -171,14 +170,14 @@ exe 现在 **162 KB** 左右，便携包 115 KB 上下。
 # 换图标 / 换背景时才跑
 python tools\build_assets.py
 
-# 编译，产物在 dist\KDDDWJ.exe
+# 编译，产物按 Program.cs 的版本命名，例如 dist\KDDDWJ_v1.15.0.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # 自检，70 多项
-.\dist\KDDDWJ.exe --selftest
+.\dist\KDDDWJ_v1.15.0.exe --selftest
 
-# 打包成便携 zip
-powershell -ExecutionPolicy Bypass -File .\tools\pack.ps1 -Output "$env:USERPROFILE\Desktop\看得懂的文件.zip"
+# 打包成带版本后缀的便携 zip（不传 -Output 时写到 dist\看得懂的文件_v<版本>.zip）
+powershell -ExecutionPolicy Bypass -File .\tools\pack.ps1 -Output "$env:USERPROFILE\Desktop\看得懂的文件_v1.15.0.zip"
 
 # 一键发版：从 Program.cs 读取当前版本，按改动幅度自动递增，再写日志、编译、自检、打包、提交、打标签、推送
 # -Kind patch（默认）：修 bug；-Kind minor：新增兼容功能；-Kind major：不兼容的大改
@@ -195,7 +194,7 @@ tools/         构建 / 打包 / 资源生成 / 发布脚本 / 验证工具
 assets/        图标与背景图
 screenshots/   README 截图
 docs/          制作流程、更新日志
-releases/      各版本发布 zip
+releases/      各版本发布 zip（如 releases/v1.15.0/看得懂的文件_v1.15.0.zip）
 build.ps1      一键编译
 ```
 

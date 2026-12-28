@@ -13,6 +13,17 @@ namespace KDDDWJ
 {
     internal static class Program
     {
+        /// <summary>界面显示的三段式版本号，例如 1.15.0；唯一来源是 AssemblyVersion。</summary>
+        internal static string VersionText
+        {
+            get
+            {
+                Version version = Assembly.GetExecutingAssembly().GetName().Version;
+                if (version == null) return "0.0.0";
+                return string.Format("{0}.{1}.{2}", version.Major, version.Minor, Math.Max(0, version.Build));
+            }
+        }
+
         [STAThread]
         private static int Main(string[] args)
         {

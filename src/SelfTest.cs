@@ -69,6 +69,7 @@ namespace KDDDWJ
 
             try
             {
+                ScenarioVersionAndUi();
                 ScenarioBasic(work);
                 ScenarioExistingIni(work);
                 ScenarioApplyRestoreApply(work);
@@ -111,6 +112,24 @@ namespace KDDDWJ
             catch { }
 
             return _failures == 0 ? 0 : 1;
+        }
+
+        private static void ScenarioVersionAndUi()
+        {
+            Section("场景 0：带版本后缀的程序名与界面版本号");
+            string expected = Program.VersionText;
+            string exeName = Path.GetFileName(Application.ExecutablePath);
+            Check("程序文件名带对应版本后缀",
+                string.Equals(exeName, "KDDDWJ_v" + expected + ".exe", StringComparison.OrdinalIgnoreCase),
+                "实际=" + exeName + " 版本=" + expected);
+
+            using (MainForm form = new MainForm(null))
+            {
+                Check("窗口标题带对应版本后缀",
+                    form.Text == "看得懂的文件 v" + expected, "实际=" + form.Text);
+                Check("界面右下角显示对应版本号",
+                    form.DisplayedVersionText == "v" + expected, "实际=" + form.DisplayedVersionText);
+            }
         }
 
         private static void ScenarioBasic(string work)

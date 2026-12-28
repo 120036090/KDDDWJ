@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 <#
-    一键发布：升版本号 → 更新 CHANGELOG → 编译 → 自检 → 打包 → 提交 → 打标签 → 推送。
+    一键发布：升版本号 → 更新 CHANGELOG → 编译带版本后缀的 exe → 自检 → 打包带版本后缀的 zip → 提交 → 打标签 → 推送。
 
     用法（在仓库根目录，版本号从 src\Program.cs 读取并自动递增）：
       powershell -ExecutionPolicy Bypass -File .\tools\release.ps1 -Kind patch -Notes "修复 xxx"
@@ -72,7 +72,7 @@ if ($Kind -eq 'custom') {
 }
 
 $releaseDir = Join-Path $root ('releases\v' + $Version)
-$zipPath = Join-Path $releaseDir '看得懂的文件.zip'
+$zipPath = Join-Path $releaseDir ("看得懂的文件_v$Version.zip")
 $tag = 'v' + $Version
 $existing = git -C $root tag -l $tag
 if ($existing -and -not $DryRun) { throw "标签 $tag 已存在，换一个版本号。" }
@@ -110,7 +110,7 @@ if ($LASTEXITCODE -ne 0) { throw "编译失败" }
 
 # ---------- 4. 自检 ----------
 Write-Step "自检"
-$exe = Join-Path $root 'dist\KDDDWJ.exe'
+$exe = Join-Path $root ("dist\KDDDWJ_v$Version.exe")
 $logPath = Join-Path $env:TEMP 'kdddwj-selftest\result.log'
 Remove-Item -LiteralPath (Split-Path -Parent $logPath) -Recurse -Force -ErrorAction SilentlyContinue
 $env:FIS_SELFTEST_OUT = $logPath
@@ -122,7 +122,7 @@ if ($failed -gt 0) { throw "自检有 $failed 项失败，详见 $logPath" }
 Write-Host '    自检通过' -ForegroundColor Green
 
 # ---------- 5. 打包 ----------
-Write-Step "打包到 releases\v$Version"
+Write-Step "打包到 releases\v$Version（看得懂的文件_v$Version.zip）"
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\pack.ps1') -Output $zipPath
 if ($LASTEXITCODE -ne 0) { throw "打包失败" }
@@ -149,7 +149,7 @@ if ($NoPush) {
     return
 }
 
-Write-Step "推送到 Gitee"
+Write-Step "推送到远端 origin"
 git -C $root push origin master
 git -C $root push origin $tag
 Write-Host ("发布完成：v" + $Version + "  包大小 " + (Get-Item $zipPath).Length + " 字节") -ForegroundColor Green
